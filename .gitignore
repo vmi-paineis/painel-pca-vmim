@@ -1,0 +1,8 @@
+# Dados exportados do PNCP: importar no Supabase, NAO publicar no repositorio
+dados/
+*.csv
+*.xlsx
+*.sqlite
+saida/
+.env
+__pycache__/
