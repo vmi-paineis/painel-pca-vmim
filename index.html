@@ -1,1 +1,590 @@
+<!DOCTYPE html>
+<!--
+AVISO DE PROVENIÊNCIA — Gerado no ambiente da Prime Holding.
+Modelo: Claude Opus 5.5 (claude-opus-5-5)
+Solicitante: não informado
 
+Painel de oportunidades em PCA (PNCP) — VMI Médica
+Página estática (GitHub Pages ou qualquer hospedagem). Login e dados via Supabase:
+os itens ficam na tabela "pca_itens", liberada por RLS apenas para usuários autenticados.
+Configure SUPABASE_URL e SUPABASE_ANON_KEY no bloco CONFIG abaixo (ver README.md).
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Painel PCA — Oportunidades VMI Médica</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+  // ===================== CONFIG =====================
+  // Preencha com os dados do SEU projeto Supabase (Project Settings > API).
+  // Use a chave pública "anon"/"publishable". NUNCA coloque a chave service_role aqui.
+  window.CONFIG = {
+    SUPABASE_URL: 'https://dfqzabqclbgugitagddh.supabase.co',        // ex.: https://xxxxxxxx.supabase.co
+    SUPABASE_ANON_KEY: 'sb_publishable_mNvYZ45GnCep6Mdkyv0WSw_uWSmW6wl',
+    TABELA: 'pca_itens'
+  };
+  // ==================================================
+</script>
+<style>
+:root {
+  --primaria: #C09A47; --primaria-texto: #FFFFFF; --titulo: #1C1C1C; --acento: #8A6A1F;
+  --texto: #1C1C1C; --secundaria: #555555; --faixa: #C09A47; --fundo-suave: #F7F3EA;
+  --linha: #E3D7BC; --filete: #C79F3E; --fundo: #FFFFFF; --erro: #B3261E;
+  --serie2: #555555; --vazio: #EEEAE0;
+  --fonte: Calibri, Carlito, "Segoe UI", Arial, sans-serif;
+  --fonte-titulo: Montserrat, Calibri, "Segoe UI", Arial, sans-serif;
+  --raio: 8px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--fundo); color: var(--texto); font-family: var(--fonte); font-size: 15px; }
+a { color: var(--acento); }
+button, input, select { font: inherit; }
+.oculto { display: none !important; }
+
+/* Cabeçalho */
+.topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 24px; border-bottom: 3px solid var(--filete); background: var(--fundo); position: sticky; top: 0; z-index: 20; }
+.topo img { height: 40px; width: auto; display: block; }
+.topo .usuario { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--secundaria); }
+.btn { border: 1px solid var(--linha); background: var(--fundo); color: var(--texto); border-radius: var(--raio); padding: 8px 14px; cursor: pointer; }
+.btn:hover { border-color: var(--primaria); }
+.btn-primario { background: var(--primaria); color: var(--primaria-texto); border-color: var(--primaria); font-weight: 600; }
+.btn-primario:hover { background: var(--acento); border-color: var(--acento); }
+.btn:disabled { opacity: .6; cursor: default; }
+
+/* Login */
+.login { min-height: calc(100vh - 72px); display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--fundo-suave); }
+.login .caixa { width: 100%; max-width: 380px; background: var(--fundo); border: 1px solid var(--linha); border-top: 4px solid var(--primaria); border-radius: var(--raio); padding: 28px; }
+.login h1 { font-family: var(--fonte-titulo); font-size: 20px; margin: 0 0 4px; color: var(--titulo); }
+.login p { margin: 0 0 18px; color: var(--secundaria); font-size: 14px; }
+.campo { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; font-size: 13px; color: var(--secundaria); }
+.campo input, .filtros input, .filtros select { border: 1px solid var(--linha); border-radius: var(--raio); padding: 9px 10px; background: var(--fundo); color: var(--texto); width: 100%; }
+.campo input:focus, .filtros input:focus, .filtros select:focus { outline: 2px solid var(--primaria); outline-offset: 0; border-color: var(--primaria); }
+.login .acoes { display: flex; flex-direction: column; gap: 10px; }
+.login .link { background: none; border: none; color: var(--acento); cursor: pointer; padding: 0; text-align: left; font-size: 13px; }
+.msg { font-size: 13px; margin-top: 12px; min-height: 1em; }
+.msg.erro { color: var(--erro); }
+.msg.ok { color: var(--acento); }
+
+/* Painel */
+.painel { max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+.painel h1 { font-family: var(--fonte-titulo); font-weight: 700; font-size: 24px; margin: 0; color: var(--titulo); }
+.painel h2 { font-family: var(--fonte-titulo); font-weight: 600; font-size: 16px; margin: 0 0 4px; color: var(--acento); }
+.sub { color: var(--secundaria); font-size: 13px; margin: 6px 0 0; }
+.lead { font-size: 16px; margin: 12px 0 0; line-height: 1.5; max-width: 75ch; }
+.lead b { color: var(--acento); }
+.card { background: var(--fundo); border: 1px solid var(--linha); border-radius: var(--raio); padding: 18px; min-width: 0; }
+.card.suave { background: var(--fundo-suave); }
+.hint { color: var(--secundaria); font-size: 13px; margin: 0 0 10px; }
+.guia { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.guia div { font-size: 13px; line-height: 1.45; }
+.guia b { display: block; font-size: 14px; margin-bottom: 2px; color: var(--titulo); }
+.filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
+.filtros label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--secundaria); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+.kpi { border-top: 3px solid var(--primaria); }
+.kpi .rot { font-size: 12px; color: var(--secundaria); text-transform: uppercase; letter-spacing: .03em; }
+.kpi .val { font-family: var(--fonte-titulo); font-weight: 600; font-size: 28px; margin-top: 6px; font-variant-numeric: tabular-nums; color: var(--titulo); }
+.kpi .exp { font-size: 12px; color: var(--secundaria); margin-top: 4px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px; }
+.chart { position: relative; min-height: 240px; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart text { fill: var(--secundaria); font-size: 12px; font-family: var(--fonte); }
+.chart .lbl { fill: var(--texto); }
+.chart .clic { cursor: pointer; }
+.chart .domain, .chart .tick line { stroke: var(--linha); }
+.tip { position: absolute; pointer-events: none; background: var(--fundo); border: 1px solid var(--linha); box-shadow: 0 4px 14px rgba(0,0,0,.12); border-radius: 6px; padding: 6px 9px; font-size: 12px; white-space: nowrap; z-index: 5; }
+.tip .t2 { color: var(--secundaria); }
+.legenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--secundaria); margin-bottom: 8px; }
+.legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.tabwrap { overflow: auto; max-height: 600px; border: 1px solid var(--linha); border-radius: var(--raio); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th { text-align: left; font-weight: 700; padding: 8px; background: var(--fundo-suave); border-bottom: 1px solid var(--linha); position: sticky; top: 0; white-space: nowrap; color: var(--titulo); }
+td { padding: 7px 8px; border-bottom: 1px solid var(--linha); vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.desc { min-width: 260px; max-width: 440px; }
+.tag { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 12px; white-space: nowrap; border: 1px solid var(--linha); }
+.tag.novo { background: var(--fundo-suave); border-color: var(--primaria); color: var(--acento); }
+.rodape { font-size: 13px; color: var(--secundaria); line-height: 1.5; }
+details summary { cursor: pointer; font-weight: 700; color: var(--titulo); }
+details dt { font-weight: 700; margin-top: 10px; color: var(--titulo); }
+details dd { margin: 2px 0 0; }
+.erro-txt { color: var(--erro); font-size: 13px; }
+.carregando { padding: 40px; text-align: center; color: var(--secundaria); }
+footer.base { border-top: 1px solid var(--linha); padding: 12px 24px; font-size: 12px; color: var(--secundaria); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 600px) { .topo { padding: 10px 14px; } .topo img { height: 32px; } .painel { padding: 14px; } .grid2 { grid-template-columns: 1fr; } }
+@media print { .topo { position: static; } .filtros, #mais, #sair { display: none !important; } .tabwrap { max-height: none; overflow: visible; } }
+</style>
+</head>
+<body>
+
+<header class="topo">
+  <img src="data:image/png;base64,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" alt="VMI Médica">
+  <div class="usuario"><span id="quem"></span><button class="btn oculto" id="sair" type="button">Sair</button></div>
+</header>
+
+<!-- Tela de login -->
+<main id="tela-login" class="login oculto">
+  <form class="caixa" id="form-login" autocomplete="on">
+    <h1>Painel de oportunidades em PCA</h1>
+    <p>Acesso restrito à equipe VMI Médica. Entre com seu e-mail corporativo.</p>
+    <label class="campo">E-mail<input type="email" id="email" required autocomplete="username"></label>
+    <label class="campo">Senha<input type="password" id="senha" required autocomplete="current-password"></label>
+    <div class="acoes">
+      <button class="btn btn-primario" type="submit" id="entrar">Entrar</button>
+      <button class="link" type="button" id="esqueci">Esqueci minha senha</button>
+    </div>
+    <div class="msg" id="msg-login" role="status"></div>
+  </form>
+</main>
+
+<!-- Tela de nova senha (link de recuperação) -->
+<main id="tela-senha" class="login oculto">
+  <form class="caixa" id="form-senha">
+    <h1>Definir nova senha</h1>
+    <p>Digite a nova senha (mínimo de 8 caracteres).</p>
+    <label class="campo">Nova senha<input type="password" id="nova-senha" minlength="8" required autocomplete="new-password"></label>
+    <button class="btn btn-primario" type="submit">Salvar senha</button>
+    <div class="msg" id="msg-senha" role="status"></div>
+  </form>
+</main>
+
+<!-- Painel -->
+<main id="tela-painel" class="oculto">
+  <div class="painel">
+    <section>
+      <h1>Oportunidades nos planos de compra dos órgãos públicos</h1>
+      <p class="sub" id="fonte-info">Planos de Contratações Anuais (PCA) de 2026 e 2027 publicados no PNCP.</p>
+      <p class="lead" id="resumo">—</p>
+    </section>
+
+    <section class="card suave">
+      <h2>Como ler em 30 segundos</h2>
+      <div class="guia">
+        <div><b>1. O que é o PCA</b>A lista do que cada órgão pretende comprar no ano. Aparece antes da licitação, então é um aviso antecipado para o comercial.</div>
+        <div><b>2. Filtre</b>Escolha ano, produto, estado ou tipo. Clicar numa barra, num estado ou num órgão também filtra a página inteira.</div>
+        <div><b>3. Equipamento novo × manutenção</b>"Equipamento novo" é compra de aparelho. "Manutenção, peças, locação ou upgrade" indica aparelho já instalado no órgão.</div>
+        <div><b>4. Valores são estimativas</b>O órgão estima o valor e pode não comprar. Use para priorizar contatos, não como venda garantida.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Filtros</h2>
+      <div class="filtros">
+        <label>Ano do plano
+          <select data-param="ano"><option value="2027">2027 (próximo ano)</option><option value="2026">2026 (ano atual)</option><option value="">2026 e 2027</option></select>
+        </label>
+        <label>Produto
+          <select data-param="produto"><option value="">Todos</option><option>Raio X</option><option>Tomógrafo</option><option>Ressonância magnética</option><option>Mamógrafo</option><option>Arco cirúrgico</option><option>Acelerador linear</option></select>
+        </label>
+        <label>Tipo de item
+          <select data-param="natureza"><option value="">Todos</option><option>Equipamento novo</option><option>Manutenção, peças, locação ou upgrade</option></select>
+        </label>
+        <label>Estado (UF)
+          <select data-param="uf"><option value="">Todos</option><option>AC</option><option>AL</option><option>AM</option><option>AP</option><option>BA</option><option>CE</option><option>DF</option><option>ES</option><option>GO</option><option>MA</option><option>MG</option><option>MS</option><option>MT</option><option>PA</option><option>PB</option><option>PE</option><option>PI</option><option>PR</option><option>RJ</option><option>RN</option><option>RO</option><option>RR</option><option>RS</option><option>SC</option><option>SE</option><option>SP</option><option>TO</option></select>
+        </label>
+        <label>Esfera
+          <select data-param="esfera"><option value="">Todas</option><option>Federal</option><option>Estadual</option><option>Municipal</option></select>
+        </label>
+        <label>Buscar órgão ou item
+          <input type="search" data-param="busca" placeholder="Ex.: Salvador, 64 canais">
+        </label>
+        <button class="btn" type="button" id="limpar">Limpar filtros</button>
+      </div>
+    </section>
+
+    <section class="kpis">
+      <div class="card kpi"><div class="rot">Valor estimado</div><div class="val" id="k-valor">—</div><div class="exp">Soma do valor total dos itens filtrados</div></div>
+      <div class="card kpi"><div class="rot">Órgãos com plano de compra</div><div class="val" id="k-orgaos">—</div><div class="exp">Órgãos distintos (CNPJ)</div></div>
+      <div class="card kpi"><div class="rot">Itens no plano</div><div class="val" id="k-itens">—</div><div class="exp">Linhas de PCA encontradas</div></div>
+      <div class="card kpi"><div class="rot">Parte em equipamento novo</div><div class="val" id="k-novo">—</div><div class="exp">Valor em compra de aparelho ÷ valor total</div></div>
+    </section>
+
+    <div class="grid2">
+      <section class="card">
+        <h2>Valor planejado por produto</h2>
+        <p class="hint">Barras divididas por tipo de item. Clique numa barra para filtrar o produto.</p>
+        <div class="legenda"><span><i style="background:var(--primaria)"></i>Equipamento novo</span><span><i style="background:var(--serie2)"></i>Manutenção, peças, locação ou upgrade</span></div>
+        <div class="chart" id="g-produto"></div>
+      </section>
+      <section class="card">
+        <h2>Onde estão as oportunidades</h2>
+        <p class="hint">Cada quadrado é um estado, na posição aproximada do mapa. Cor mais forte = mais valor planejado. Clique para filtrar.</p>
+        <div class="chart" id="g-mapa"></div>
+      </section>
+    </div>
+
+    <div class="grid2">
+      <section class="card">
+        <h2>Quando os órgãos querem comprar</h2>
+        <p class="hint">Valor por mês da data desejada informada no plano. Muitos órgãos usam o último dia do ano como data padrão, por isso dezembro costuma ser alto.</p>
+        <div class="chart" id="g-mes"></div>
+      </section>
+      <section class="card">
+        <h2>Os 10 órgãos com maior valor planejado</h2>
+        <p class="hint">Bons pontos de partida para o comercial. Clique para ver os itens do órgão na lista.</p>
+        <div class="chart" id="g-orgaos"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Lista de oportunidades</h2>
+      <p class="hint"><span id="tab-info">—</span> Ordenada do maior para o menor valor. O link abre o plano do órgão no PNCP.</p>
+      <div class="tabwrap">
+        <table aria-label="Lista de oportunidades">
+          <thead><tr><th>Órgão</th><th>UF</th><th>Produto</th><th>Tipo</th><th>Descrição do item</th><th class="num">Qtd.</th><th class="num">Valor total</th><th>Data desejada</th><th>Plano</th></tr></thead>
+          <tbody id="tab-corpo"></tbody>
+        </table>
+      </div>
+      <p class="hint" id="tab-mais" style="margin-top:10px"></p>
+      <button class="btn oculto" type="button" id="mais">Mostrar mais 100</button>
+      <button class="btn" type="button" id="exportar">Baixar lista filtrada (CSV)</button>
+    </section>
+
+    <section class="rodape">
+      <details>
+        <summary>Glossário e cuidados na leitura</summary>
+        <dl>
+          <dt>PCA — Plano de Contratações Anual</dt>
+          <dd>Documento previsto na Lei 14.133/2021 em que cada órgão lista o que pretende contratar no ano seguinte. É publicado no PNCP (Portal Nacional de Contratações Públicas).</dd>
+          <dt>Equipamento novo</dt>
+          <dd>Item de compra do aparelho em si (ex.: "aparelho de raio X móvel", "tomógrafo 64 canais").</dd>
+          <dt>Manutenção, peças, locação ou upgrade</dt>
+          <dd>Contratos de manutenção, peças de reposição (ex.: tubo de raio X), locação ou modernização. Mostram onde já existe equipamento instalado.</dd>
+          <dt>Valor estimado</dt>
+          <dd>Valor informado pelo órgão no plano. Não é preço contratado e o órgão não é obrigado a comprar. Itens com quantidade 0 ou valor unitário 0 costumam ser linhas agregadas, como "Registro de preços - Tomógrafo".</dd>
+          <dt>Estado (UF)</dt>
+          <dd>Vem do cadastro da unidade do órgão no PNCP. Em alguns órgãos federais com muitas unidades, quando a unidade do item não foi identificada, aparece o estado da sede (geralmente DF).</dd>
+          <dt>Como os itens foram selecionados</dt>
+          <dd>Classificação automática pelo texto de cada item: entram aparelhos de raio X, tomógrafos, ressonâncias, mamógrafos, arcos cirúrgicos e aceleradores lineares de uso médico e veterinário (estes marcados como "veterinário" na lista); saem itens odontológicos e de inspeção de segurança, consumíveis (filmes, aventais), acessórios e compra de exames. Confira a descrição antes de acionar o órgão.</dd>
+          <dt>2026 × 2027</dt>
+          <dd>O PCA 2027 é a carteira futura. O de 2026 está no fim: parte já foi comprada, e o que não foi costuma migrar para o plano seguinte.</dd>
+        </dl>
+      </details>
+    </section>
+  </div>
+</main>
+
+<main id="tela-status" class="carregando">Carregando…</main>
+
+<footer class="base"><span>VMI Médica · Painel de oportunidades em PCA</span><span>Fonte: PNCP — dados públicos</span></footer>
+
+<script>
+(function () {
+  'use strict';
+  const C = window.CONFIG;
+  const $ = (s) => document.querySelector(s);
+  const telas = ['#tela-login', '#tela-senha', '#tela-painel', '#tela-status'];
+  function mostrar(id, texto) {
+    telas.forEach((t) => $(t).classList.toggle('oculto', t !== id));
+    if (id === '#tela-status') $('#tela-status').textContent = texto || 'Carregando…';
+  }
+  function msg(el, texto, tipo) { el.textContent = texto || ''; el.className = 'msg ' + (tipo || ''); }
+
+  // ---------- Formatação ----------
+  const fmtInt = new Intl.NumberFormat('pt-BR');
+  const fmtPct = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 0 });
+  function brl(v) {
+    const a = Math.abs(v);
+    if (a >= 1e9) return 'R$ ' + (v / 1e9).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' bi';
+    if (a >= 1e6) return 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mi';
+    if (a >= 1e3) return 'R$ ' + (v / 1e3).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' mil';
+    return 'R$ ' + v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+  }
+  const brlFull = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+  const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const fdata = (s) => { if (!s) return ''; const [a, m, d] = String(s).slice(0, 10).split('-'); return `${d}/${m}/${a}`; };
+  const NOVO = 'Equipamento novo';
+  const COR1 = getComputedStyle(document.documentElement).getPropertyValue('--primaria').trim() || '#C09A47';
+  const COR2 = getComputedStyle(document.documentElement).getPropertyValue('--serie2').trim() || '#555555';
+
+  // ---------- Supabase ----------
+  const configurado = C && /^https:\/\//.test(C.SUPABASE_URL) && C.SUPABASE_ANON_KEY && !/COLE_AQUI/.test(C.SUPABASE_ANON_KEY);
+  if (!configurado || !window.supabase) {
+    mostrar('#tela-status', !window.supabase ? 'Não foi possível carregar a biblioteca do Supabase. Verifique a conexão.' : 'Painel não configurado: preencha SUPABASE_URL e SUPABASE_ANON_KEY no início do index.html (ver README).');
+    return;
+  }
+  const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+
+  // ---------- Estado ----------
+  const DEF = { ano: '2027', produto: '', natureza: '', uf: '', esfera: '', busca: '' };
+  let P = { ...DEF };
+  let DADOS = [];
+  let limite = 100;
+  let carregado = false;
+  let modoRecuperacao = false;
+
+  // ---------- Login ----------
+  $('#form-login').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const b = $('#entrar'); b.disabled = true; msg($('#msg-login'), 'Entrando…');
+    const { error } = await sb.auth.signInWithPassword({ email: $('#email').value.trim(), password: $('#senha').value });
+    b.disabled = false;
+    if (error) msg($('#msg-login'), 'E-mail ou senha inválidos.', 'erro'); else msg($('#msg-login'), '');
+  });
+  $('#esqueci').addEventListener('click', async () => {
+    const email = $('#email').value.trim();
+    if (!email) { msg($('#msg-login'), 'Digite seu e-mail acima e clique de novo em "Esqueci minha senha".', 'erro'); return; }
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    msg($('#msg-login'), error ? 'Não foi possível enviar o e-mail agora. Tente mais tarde.' : 'Se o e-mail estiver cadastrado, você receberá um link para criar nova senha.', error ? 'erro' : 'ok');
+  });
+  $('#form-senha').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const { error } = await sb.auth.updateUser({ password: $('#nova-senha').value });
+    if (error) { msg($('#msg-senha'), 'Não foi possível salvar a senha: ' + error.message, 'erro'); return; }
+    modoRecuperacao = false; msg($('#msg-senha'), 'Senha alterada.', 'ok');
+    const { data } = await sb.auth.getSession(); aoMudarSessao(data.session);
+  });
+  $('#sair').addEventListener('click', async () => { await sb.auth.signOut(); });
+
+  sb.auth.onAuthStateChange((evento, sessao) => {
+    // Sem await dentro deste callback (recomendação do supabase-js): agenda a ação.
+    setTimeout(() => {
+      if (evento === 'PASSWORD_RECOVERY') { modoRecuperacao = true; mostrar('#tela-senha'); return; }
+      if (!modoRecuperacao) aoMudarSessao(sessao);
+    }, 0);
+  });
+
+  function aoMudarSessao(sessao) {
+    if (!sessao) {
+      carregado = false; DADOS = [];
+      $('#quem').textContent = ''; $('#sair').classList.add('oculto');
+      mostrar('#tela-login'); return;
+    }
+    $('#quem').textContent = sessao.user.email || '';
+    $('#sair').classList.remove('oculto');
+    if (!carregado) carregarDados();
+    else mostrar('#tela-painel');
+  }
+
+  async function carregarDados() {
+    mostrar('#tela-status', 'Carregando dados…');
+    const linhas = [];
+    const passo = 1000;
+    for (let de = 0; ; de += passo) {
+      const { data, error } = await sb.from(C.TABELA).select('*').order('id').range(de, de + passo - 1);
+      if (error) { mostrar('#tela-status', 'Não foi possível carregar os dados (' + error.message + '). Verifique se seu usuário tem acesso.'); return; }
+      linhas.push(...data);
+      if (data.length < passo) break;
+    }
+    if (!linhas.length) { mostrar('#tela-status', 'Nenhum dado disponível para o seu usuário. Fale com o administrador do painel.'); return; }
+    DADOS = linhas.map((r) => ({ ...r, ano: String(r.ano), valor_total: num(r.valor_total), quantidade: num(r.quantidade), valor_unitario: num(r.valor_unitario) }));
+    const coleta = d3.max(DADOS, (r) => r.coletado_em);
+    $('#fonte-info').textContent = 'Planos de Contratações Anuais (PCA) de 2026 e 2027 publicados no PNCP' + (coleta ? ' · dados coletados em ' + fdata(coleta) : '') + ' · ' + fmtInt.format(DADOS.length) + ' itens do portfólio.';
+    carregado = true;
+    mostrar('#tela-painel');
+    lerHash();
+    desenhar();
+  }
+
+  // ---------- Filtros ----------
+  function aplica(rows, pular) {
+    const busca = norm(P.busca).trim();
+    return rows.filter((r) =>
+      (!P.ano || r.ano === P.ano) &&
+      (pular === 'produto' || !P.produto || r.produto === P.produto) &&
+      (!P.natureza || r.natureza === P.natureza) &&
+      (pular === 'uf' || !P.uf || r.uf === P.uf) &&
+      (!P.esfera || r.esfera === P.esfera) &&
+      (!busca || norm(r.orgao + ' ' + r.descricao + ' ' + r.municipio).includes(busca)));
+  }
+  function setP(novo) { Object.assign(P, novo); limite = 100; gravarHash(); sincronizarControles(); desenhar(); }
+  function sincronizarControles() {
+    document.querySelectorAll('[data-param]').forEach((el) => {
+      if (el === document.activeElement && el.tagName === 'INPUT') return;
+      el.value = P[el.dataset.param] ?? '';
+    });
+  }
+  function gravarHash() {
+    const q = new URLSearchParams();
+    Object.keys(DEF).forEach((k) => { if ((P[k] || '') !== DEF[k]) q.set(k, P[k]); });
+    history.replaceState(null, '', q.toString() ? '#' + q.toString() : location.pathname + location.search);
+  }
+  function lerHash() {
+    const h = location.hash.slice(1);
+    if (!h || h.includes('access_token') || h.includes('type=')) { sincronizarControles(); return; }
+    const q = new URLSearchParams(h);
+    Object.keys(DEF).forEach((k) => { if (q.has(k)) P[k] = q.get(k); });
+    sincronizarControles();
+  }
+  document.querySelectorAll('[data-param]').forEach((el) => {
+    let t;
+    const ev = el.tagName === 'INPUT' ? 'input' : 'change';
+    el.addEventListener(ev, () => { clearTimeout(t); const f = () => setP({ [el.dataset.param]: el.value }); if (ev === 'input') t = setTimeout(f, 300); else f(); });
+  });
+  $('#limpar').addEventListener('click', () => { P = { ...DEF }; setP({}); });
+  $('#mais').addEventListener('click', () => { limite += 100; desenharTabela(aplica(DADOS).sort((a, b) => b.valor_total - a.valor_total)); });
+  $('#exportar').addEventListener('click', () => {
+    const rows = aplica(DADOS).sort((a, b) => b.valor_total - a.valor_total);
+    const cols = ['ano', 'produto', 'natureza', 'orgao', 'cnpj', 'uf', 'municipio', 'esfera', 'descricao', 'quantidade', 'valor_unitario', 'valor_total', 'data_desejada', 'link'];
+    const esc = (v) => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const csv = '﻿' + cols.join(';') + '\n' + rows.map((r) => cols.map((c) => esc(typeof r[c] === 'number' ? String(r[c]).replace('.', ',') : r[c])).join(';')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'oportunidades_pca_filtradas.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => carregado && desenhar(), 150); });
+
+  // ---------- Desenho ----------
+  function tip(box) {
+    let t = box.querySelector(':scope > .tip');
+    if (!t) { t = document.createElement('div'); t.className = 'tip oculto'; box.appendChild(t); }
+    return {
+      show(ev, l1, l2) {
+        t.replaceChildren();
+        const a = document.createElement('div'); a.textContent = l1; t.appendChild(a);
+        if (l2) { const b = document.createElement('div'); b.className = 't2'; b.textContent = l2; t.appendChild(b); }
+        t.classList.remove('oculto');
+        const r = box.getBoundingClientRect();
+        let x = ev.clientX - r.left + 12; const y = ev.clientY - r.top + 12;
+        if (x + t.offsetWidth > r.width) x = Math.max(0, ev.clientX - r.left - t.offsetWidth - 12);
+        t.style.left = x + 'px'; t.style.top = y + 'px';
+      },
+      hide() { t.classList.add('oculto'); }
+    };
+  }
+  function vazio(el) { el.replaceChildren(); const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Nenhum item com os filtros atuais.'; el.appendChild(p); }
+
+  function desenhar() {
+    const filtrado = aplica(DADOS).sort((a, b) => b.valor_total - a.valor_total);
+    // KPIs e frase
+    const valor = d3.sum(filtrado, (r) => r.valor_total);
+    const novo = d3.sum(filtrado.filter((r) => r.natureza === NOVO), (r) => r.valor_total);
+    const orgaos = new Set(filtrado.map((r) => r.cnpj)).size;
+    const porProd = d3.rollups(filtrado, (v) => d3.sum(v, (r) => r.valor_total), (r) => r.produto).sort((a, b) => b[1] - a[1]);
+    $('#k-valor').textContent = brl(valor);
+    $('#k-orgaos').textContent = fmtInt.format(orgaos);
+    $('#k-itens').textContent = fmtInt.format(filtrado.length);
+    $('#k-novo').textContent = valor ? fmtPct.format(novo / valor) : '—';
+    const lead = $('#resumo'); lead.replaceChildren();
+    const add = (txt, forte) => { const n = forte ? document.createElement('b') : document.createTextNode(txt); if (forte) n.textContent = txt; lead.appendChild(n); };
+    if (!filtrado.length) add('Nenhum item com os filtros atuais.');
+    else {
+      add('Com os filtros atuais, '); add(fmtInt.format(orgaos), true); add(' órgãos públicos planejam gastar '); add(brl(valor), true);
+      add(' em '); add(fmtInt.format(filtrado.length), true); add(' itens do nosso portfólio. O produto com maior valor é ');
+      add(porProd[0][0], true); add(', com '); add(fmtPct.format(valor ? porProd[0][1] / valor : 0), true); add(' do total.');
+    }
+    desenharProduto(); desenharMapa(); desenharMes(filtrado); desenharOrgaos(filtrado); desenharTabela(filtrado);
+  }
+
+  function desenharProduto() {
+    const el = $('#g-produto');
+    const rows = d3.rollups(aplica(DADOS, 'produto'), (v) => ({
+      novo: d3.sum(v.filter((r) => r.natureza === NOVO), (r) => r.valor_total),
+      manut: d3.sum(v.filter((r) => r.natureza !== NOVO), (r) => r.valor_total), itens: v.length
+    }), (r) => r.produto).map(([produto, o]) => ({ produto, ...o, valor: o.novo + o.manut })).sort((a, b) => b.valor - a.valor);
+    if (!rows.length) return vazio(el);
+    el.replaceChildren();
+    const sel = P.produto, W = el.clientWidth || 360, bh = 30, gap = 12;
+    const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', 'Valor planejado por produto, dividido em equipamento novo e manutenção');
+    const lw = d3.max(rows, (r) => { const t = svg.append('text').text(r.produto); const w = t.node().getComputedTextLength(); t.remove(); return w; }) + 10;
+    svg.attr('height', rows.length * (bh + gap));
+    const x = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.valor) || 1]).range([0, Math.max(40, W - lw - 75)]);
+    const tp = tip(el);
+    const g = svg.selectAll('g.row').data(rows).join('g').attr('class', 'row clic').attr('transform', (r, i) => `translate(0,${i * (bh + gap)})`)
+      .style('opacity', (r) => (sel && r.produto !== sel ? 0.35 : 1))
+      .on('click', (ev, r) => setP({ produto: sel === r.produto ? '' : r.produto }))
+      .on('mousemove', (ev, r) => tp.show(ev, `${r.produto}: ${brlFull(r.valor)}`, `Equipamento novo ${brl(r.novo)} · Manutenção/peças ${brl(r.manut)} · ${fmtInt.format(r.itens)} itens`))
+      .on('mouseleave', () => tp.hide());
+    g.append('text').attr('class', 'lbl').attr('y', bh / 2).attr('dy', '0.35em').text((r) => r.produto);
+    g.append('rect').attr('x', lw).attr('height', bh).attr('rx', 3).attr('width', (r) => x(r.novo)).attr('fill', COR1);
+    g.append('rect').attr('x', (r) => lw + x(r.novo)).attr('height', bh).attr('rx', 3).attr('width', (r) => x(r.manut)).attr('fill', COR2);
+    g.append('text').attr('x', (r) => lw + x(r.valor) + 6).attr('y', bh / 2).attr('dy', '0.35em').text((r) => brl(r.valor));
+  }
+
+  function desenharMapa() {
+    const el = $('#g-mapa');
+    const POS = { RR: [2, 0], AP: [4, 0], AM: [1, 1], PA: [3, 1], MA: [4, 1], CE: [5, 1], RN: [6, 1], AC: [0, 2], RO: [1, 2], MT: [2, 2], TO: [3, 2], PI: [4, 2], PE: [5, 2], PB: [6, 2], MS: [2, 3], GO: [3, 3], DF: [4, 3], BA: [5, 3], AL: [6, 3], PR: [2, 4], SP: [3, 4], MG: [4, 4], ES: [5, 4], SE: [6, 4], SC: [2, 5], RJ: [4, 5], RS: [2, 6] };
+    const rows = d3.rollups(aplica(DADOS, 'uf'), (v) => ({ valor: d3.sum(v, (r) => r.valor_total), itens: v.length, orgaos: new Set(v.map((r) => r.cnpj)).size }), (r) => r.uf);
+    const by = new Map(rows);
+    el.replaceChildren();
+    const sel = P.uf, W = el.clientWidth || 360;
+    const s = Math.min(58, Math.floor((W - 24) / 7));
+    const max = d3.max(rows, (r) => r[1].valor) || 1;
+    const op = d3.scaleSqrt().domain([0, max]).range([0.12, 1]);
+    const off = Math.max(0, (W - 7 * (s + 4)) / 2);
+    const svg = d3.select(el).append('svg').attr('height', 7 * (s + 4)).attr('role', 'img').attr('aria-label', 'Mapa do Brasil em quadrados, cor proporcional ao valor planejado por estado');
+    const tp = tip(el);
+    const g = svg.selectAll('g.uf').data(Object.keys(POS)).join('g').attr('class', 'uf clic')
+      .attr('transform', (u) => `translate(${off + POS[u][0] * (s + 4)},${POS[u][1] * (s + 4)})`)
+      .on('click', (ev, u) => setP({ uf: sel === u ? '' : u }))
+      .on('mousemove', (ev, u) => { const r = by.get(u); tp.show(ev, r ? `${u}: ${brlFull(r.valor)}` : `${u}: sem itens`, r ? `${fmtInt.format(r.itens)} itens · ${fmtInt.format(r.orgaos)} órgãos` : ''); })
+      .on('mouseleave', () => tp.hide());
+    g.append('rect').attr('width', s).attr('height', s).attr('rx', 4)
+      .attr('fill', (u) => (by.has(u) ? COR1 : 'var(--vazio)')).attr('fill-opacity', (u) => (by.has(u) ? op(by.get(u).valor) : 1))
+      .attr('stroke', (u) => (u === sel ? 'var(--titulo)' : 'none')).attr('stroke-width', 2);
+    g.append('text').attr('x', s / 2).attr('y', s / 2 - 4).attr('text-anchor', 'middle').attr('class', 'lbl').style('font-weight', 700).text((u) => u);
+    if (s >= 44) g.append('text').attr('x', s / 2).attr('y', s / 2 + 11).attr('text-anchor', 'middle').style('font-size', '10px').text((u) => (by.has(u) ? brl(by.get(u).valor).replace('R$ ', '') : ''));
+  }
+
+  function desenharMes(filtrado) {
+    const el = $('#g-mes');
+    const rows = d3.rollups(filtrado.filter((r) => r.data_desejada), (v) => ({ valor: d3.sum(v, (r) => r.valor_total), itens: v.length }), (r) => String(r.data_desejada).slice(0, 7))
+      .map(([mes, o]) => ({ mes, ...o })).sort((a, b) => d3.ascending(a.mes, b.mes));
+    if (!rows.length) return vazio(el);
+    el.replaceChildren();
+    const W = el.clientWidth || 360, H = 240, m = { t: 10, r: 8, b: 28, l: 56 };
+    const meses = rows.map((r) => r.mes);
+    const x = d3.scaleBand().domain(meses).range([m.l, W - m.r]).padding(0.2);
+    const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.valor) || 1]).nice().range([H - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('height', H).attr('role', 'img').attr('aria-label', 'Valor planejado por mês da data desejada de compra');
+    svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickFormat((v) => brl(v).replace('R$ ', ''))).call((g) => g.select('.domain').remove());
+    const nomes = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+    const lbl = (s) => nomes[+s.slice(5, 7) - 1] + (meses.length > 12 ? '/' + s.slice(2, 4) : '');
+    const passo = Math.ceil(meses.length / Math.max(1, Math.floor((W - m.l) / 42)));
+    svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(meses.filter((v, i) => i % passo === 0)).tickFormat(lbl));
+    const tp = tip(el);
+    svg.selectAll('rect.b').data(rows).join('rect').attr('class', 'b').attr('x', (r) => x(r.mes)).attr('width', x.bandwidth()).attr('y', (r) => y(r.valor)).attr('height', (r) => y(0) - y(r.valor)).attr('rx', 2).attr('fill', COR1)
+      .on('mousemove', (ev, r) => tp.show(ev, `${lbl(r.mes)} ${r.mes.slice(0, 4)}: ${brlFull(r.valor)}`, `${fmtInt.format(r.itens)} itens`))
+      .on('mouseleave', () => tp.hide());
+  }
+
+  function desenharOrgaos(filtrado) {
+    const el = $('#g-orgaos');
+    const rows = d3.rollups(filtrado, (v) => ({ orgao: v[0].orgao, uf: v[0].uf, valor: d3.sum(v, (r) => r.valor_total), itens: v.length }), (r) => r.cnpj)
+      .map(([cnpj, o]) => ({ cnpj, ...o })).sort((a, b) => b.valor - a.valor).slice(0, 10);
+    if (!rows.length) return vazio(el);
+    el.replaceChildren();
+    const W = el.clientWidth || 360, bh = 16, gap = 22;
+    const svg = d3.select(el).append('svg').attr('height', rows.length * (bh + gap)).attr('role', 'img').attr('aria-label', 'Os 10 órgãos com maior valor planejado');
+    const x = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.valor) || 1]).range([0, Math.max(40, W - 76)]);
+    const tp = tip(el);
+    const g = svg.selectAll('g.o').data(rows).join('g').attr('class', 'o clic').attr('transform', (r, i) => `translate(0,${i * (bh + gap)})`)
+      .on('click', (ev, r) => setP({ busca: r.orgao }))
+      .on('mousemove', (ev, r) => tp.show(ev, `${r.orgao} (${r.uf || '—'})`, `${brlFull(r.valor)} · ${fmtInt.format(r.itens)} itens`))
+      .on('mouseleave', () => tp.hide());
+    g.append('text').attr('class', 'lbl').attr('dy', '0.9em').text((r) => { const t = `${r.orgao} · ${r.uf || '—'}`; const mx = Math.floor(W / 6.5); return t.length > mx ? t.slice(0, mx - 1) + '…' : t; });
+    g.append('rect').attr('y', 16).attr('height', bh - 4).attr('rx', 2).attr('width', (r) => Math.max(1, x(r.valor))).attr('fill', COR1);
+    g.append('text').attr('x', (r) => x(r.valor) + 6).attr('y', 16 + (bh - 4) / 2).attr('dy', '0.35em').text((r) => brl(r.valor));
+  }
+
+  function desenharTabela(filtrado) {
+    const el = $('#tab-corpo');
+    el.replaceChildren();
+    $('#tab-info').textContent = `${fmtInt.format(filtrado.length)} itens com os filtros atuais.`;
+    $('#tab-mais').textContent = filtrado.length > limite ? `Mostrando ${fmtInt.format(limite)} de ${fmtInt.format(filtrado.length)} itens.` : '';
+    $('#mais').classList.toggle('oculto', filtrado.length <= limite);
+    if (!filtrado.length) { const tr = el.insertRow(); const td = tr.insertCell(); td.colSpan = 9; td.textContent = 'Nenhum item com os filtros atuais.'; return; }
+    for (const r of filtrado.slice(0, limite)) {
+      const tr = el.insertRow();
+      const cell = (txt, cls) => { const td = tr.insertCell(); if (cls) td.className = cls; td.textContent = txt; return td; };
+      cell(r.orgao); cell(r.uf || ''); cell(r.segmento === 'Veterinário' ? r.produto + ' (veterinário)' : r.produto);
+      const tn = tr.insertCell(); const sp = document.createElement('span'); sp.className = 'tag' + (r.natureza === NOVO ? ' novo' : ''); sp.textContent = r.natureza === NOVO ? 'Novo' : 'Manutenção/peças'; tn.appendChild(sp);
+      cell(r.descricao, 'desc');
+      cell(r.quantidade ? fmtInt.format(r.quantidade) : '—', 'num');
+      cell(brlFull(r.valor_total), 'num');
+      cell(fdata(r.data_desejada));
+      const tl = tr.insertCell();
+      if (/^https:\/\//.test(r.link || '')) { const a = document.createElement('a'); a.href = r.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Abrir'; tl.appendChild(a); }
+    }
+  }
+})();
+</script>
+</body>
+</html>
