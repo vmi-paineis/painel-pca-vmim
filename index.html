@@ -7,7 +7,7 @@ Solicitante: não informado
 Painel de oportunidades em PCA (PNCP) — VMI Médica
 Página estática (GitHub Pages ou qualquer hospedagem). Login e dados via Supabase:
 os itens ficam na tabela "pca_itens", liberada por RLS apenas para usuários autenticados.
-Configure SUPABASE_URL e SUPABASE_ANON_KEY no bloco CONFIG abaixo (ver README.md).
+Configuração (URL e chave pública do Supabase) no arquivo config.js — ver README.md.
 -->
 <html lang="pt-BR">
 <head>
@@ -20,17 +20,8 @@ Configure SUPABASE_URL e SUPABASE_ANON_KEY no bloco CONFIG abaixo (ver README.md
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script>
-  // ===================== CONFIG =====================
-  // Preencha com os dados do SEU projeto Supabase (Project Settings > API).
-  // Use a chave pública "anon"/"publishable". NUNCA coloque a chave service_role aqui.
-  window.CONFIG = {
-    SUPABASE_URL: 'COLE_AQUI_A_URL_DO_PROJETO',        // ex.: https://xxxxxxxx.supabase.co
-    SUPABASE_ANON_KEY: 'COLE_AQUI_A_CHAVE_ANON_PUBLICA',
-    TABELA: 'pca_itens'
-  };
-  // ==================================================
-</script>
+<!-- Configuração do Supabase fica em config.js (copie de config.exemplo.js). -->
+<script src="config.js"></script>
 <style>
 :root {
   --primaria: #C09A47; --primaria-texto: #FFFFFF; --titulo: #1C1C1C; --acento: #8A6A1F;
@@ -167,7 +158,7 @@ footer.base { border-top: 1px solid var(--linha); padding: 12px 24px; font-size:
       <h2>Como ler em 30 segundos</h2>
       <div class="guia">
         <div><b>1. O que é o PCA</b>A lista do que cada órgão pretende comprar no ano. Aparece antes da licitação, então é um aviso antecipado para o comercial.</div>
-        <div><b>2. Filtre</b>Escolha ano, produto, estado ou tipo. Clicar numa barra, num estado ou num órgão também filtra a página inteira.</div>
+        <div><b>2. Filtre</b>Use "Novidades" para ver só o que entrou ou mudou na última coleta semanal. Escolha ano, produto, estado ou tipo. Clicar numa barra, num estado ou num órgão também filtra a página inteira.</div>
         <div><b>3. Equipamento novo × manutenção</b>"Equipamento novo" é compra de aparelho. "Manutenção, peças, locação ou upgrade" indica aparelho já instalado no órgão.</div>
         <div><b>4. Valores são estimativas</b>O órgão estima o valor e pode não comprar. Use para priorizar contatos, não como venda garantida.</div>
       </div>
@@ -176,8 +167,11 @@ footer.base { border-top: 1px solid var(--linha); padding: 12px 24px; font-size:
     <section class="card">
       <h2>Filtros</h2>
       <div class="filtros">
+        <label>Novidades
+          <select data-param="novidade"><option value="">Todos os itens atuais</option><option value="novos">Novos na última coleta</option><option value="alterados">Alterados na última coleta</option><option value="sairam">Saíram do plano na última coleta</option></select>
+        </label>
         <label>Ano do plano
-          <select data-param="ano"><option value="2027">2027 (próximo ano)</option><option value="2026">2026 (ano atual)</option><option value="">2026 e 2027</option></select>
+          <select data-param="ano" id="sel-ano"><option value="">Todos os anos</option></select>
         </label>
         <label>Produto
           <select data-param="produto"><option value="">Todos</option><option>Raio X</option><option>Tomógrafo</option><option>Ressonância magnética</option><option>Mamógrafo</option><option>Arco cirúrgico</option><option>Acelerador linear</option></select>
@@ -262,6 +256,8 @@ footer.base { border-top: 1px solid var(--linha); padding: 12px 24px; font-size:
           <dd>Vem do cadastro da unidade do órgão no PNCP. Em alguns órgãos federais com muitas unidades, quando a unidade do item não foi identificada, aparece o estado da sede (geralmente DF).</dd>
           <dt>Como os itens foram selecionados</dt>
           <dd>Classificação automática pelo texto de cada item: entram aparelhos de raio X, tomógrafos, ressonâncias, mamógrafos, arcos cirúrgicos e aceleradores lineares de uso médico e veterinário (estes marcados como "veterinário" na lista); saem itens odontológicos e de inspeção de segurança, consumíveis (filmes, aventais), acessórios e compra de exames. Confira a descrição antes de acionar o órgão.</dd>
+          <dt>Novidades e atualização</dt>
+          <dd>A coleta roda automaticamente toda segunda-feira. "Novo" = item que apareceu pela primeira vez na última coleta; "alterado" = quantidade, valor, data ou descrição mudou; "saiu do plano" = o órgão retirou o item do PCA.</dd>
           <dt>2026 × 2027</dt>
           <dd>O PCA 2027 é a carteira futura. O de 2026 está no fim: parte já foi comprada, e o que não foi costuma migrar para o plano seguinte.</dd>
         </dl>
@@ -305,19 +301,20 @@ footer.base { border-top: 1px solid var(--linha); padding: 12px 24px; font-size:
   const COR2 = getComputedStyle(document.documentElement).getPropertyValue('--serie2').trim() || '#555555';
 
   // ---------- Supabase ----------
-  const configurado = C && /^https:\/\//.test(C.SUPABASE_URL) && C.SUPABASE_ANON_KEY && !/COLE_AQUI/.test(C.SUPABASE_ANON_KEY);
+  const configurado = C && /^https:\/\//.test(C.SUPABASE_URL) && !/xxxxxxxx/.test(C.SUPABASE_URL) && C.SUPABASE_ANON_KEY && !/COLE_AQUI/.test(C.SUPABASE_ANON_KEY);
   if (!configurado || !window.supabase) {
-    mostrar('#tela-status', !window.supabase ? 'Não foi possível carregar a biblioteca do Supabase. Verifique a conexão.' : 'Painel não configurado: preencha SUPABASE_URL e SUPABASE_ANON_KEY no início do index.html (ver README).');
+    mostrar('#tela-status', !window.supabase ? 'Não foi possível carregar a biblioteca do Supabase. Verifique a conexão.' : 'Painel não configurado: crie o arquivo config.js a partir de config.exemplo.js (ver README).');
     return;
   }
   const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 
   // ---------- Estado ----------
-  const DEF = { ano: '2027', produto: '', natureza: '', uf: '', esfera: '', busca: '' };
+  const DEF = { novidade: '', ano: '2027', produto: '', natureza: '', uf: '', esfera: '', busca: '' };
   let P = { ...DEF };
   let DADOS = [];
   let limite = 100;
   let carregado = false;
+  let ULT = null; // data da última coleta (maior visto_em)
   let modoRecuperacao = false;
 
   // ---------- Login ----------
@@ -375,8 +372,20 @@ footer.base { border-top: 1px solid var(--linha); padding: 12px 24px; font-size:
     }
     if (!linhas.length) { mostrar('#tela-status', 'Nenhum dado disponível para o seu usuário. Fale com o administrador do painel.'); return; }
     DADOS = linhas.map((r) => ({ ...r, ano: String(r.ano), valor_total: num(r.valor_total), quantidade: num(r.quantidade), valor_unitario: num(r.valor_unitario) }));
-    const coleta = d3.max(DADOS, (r) => r.coletado_em);
-    $('#fonte-info').textContent = 'Planos de Contratações Anuais (PCA) de 2026 e 2027 publicados no PNCP' + (coleta ? ' · dados coletados em ' + fdata(coleta) : '') + ' · ' + fmtInt.format(DADOS.length) + ' itens do portfólio.';
+    ULT = d3.max(DADOS, (r) => r.visto_em || r.coletado_em) || null;
+    // Anos disponíveis: padrão = ano (atual ou seguinte) com mais itens ativos
+    const anoAtual = new Date().getFullYear();
+    const porAno = d3.rollups(DADOS.filter((r) => r.ativo !== false), (v) => v.length, (r) => r.ano).sort((a, b) => d3.descending(a[0], b[0]));
+    const sel = $('#sel-ano');
+    sel.replaceChildren(...porAno.map(([a]) => new Option(a + (+a === anoAtual ? ' (ano atual)' : +a === anoAtual + 1 ? ' (próximo ano)' : ''), a)), new Option('Todos os anos', ''));
+    // jan–jun: plano do ano atual; jul–dez: plano do próximo ano (se já houver itens)
+    const tem = (a) => porAno.some(([x]) => +x === a);
+    const pref = new Date().getMonth() >= 6 && tem(anoAtual + 1) ? anoAtual + 1 : (tem(anoAtual) ? anoAtual : null);
+    DEF.ano = pref ? String(pref) : ((porAno[0] || [''])[0]);
+    P.ano = DEF.ano;
+    const ativos = DADOS.filter((r) => r.ativo !== false);
+    const novosUlt = ativos.filter((r) => r.primeira_vez === ULT).length;
+    $('#fonte-info').textContent = 'Planos de Contratações Anuais (PCA) publicados no PNCP' + (ULT ? ' · última coleta em ' + fdata(ULT) : '') + ' · ' + fmtInt.format(ativos.length) + ' itens do portfólio' + (ULT ? ' · ' + fmtInt.format(novosUlt) + ' novos nesta coleta' : '') + '.';
     carregado = true;
     mostrar('#tela-painel');
     lerHash();
@@ -387,6 +396,9 @@ footer.base { border-top: 1px solid var(--linha); padding: 12px 24px; font-size:
   function aplica(rows, pular) {
     const busca = norm(P.busca).trim();
     return rows.filter((r) =>
+      (P.novidade === 'sairam' ? (!r.ativo && r.saiu_em === ULT) : r.ativo !== false) &&
+      (P.novidade !== 'novos' || r.primeira_vez === ULT) &&
+      (P.novidade !== 'alterados' || (r.alterado_em === ULT && r.primeira_vez !== ULT)) &&
       (!P.ano || r.ano === P.ano) &&
       (pular === 'produto' || !P.produto || r.produto === P.produto) &&
       (!P.natureza || r.natureza === P.natureza) &&
@@ -574,7 +586,11 @@ footer.base { border-top: 1px solid var(--linha); padding: 12px 24px; font-size:
     for (const r of filtrado.slice(0, limite)) {
       const tr = el.insertRow();
       const cell = (txt, cls) => { const td = tr.insertCell(); if (cls) td.className = cls; td.textContent = txt; return td; };
-      cell(r.orgao); cell(r.uf || ''); cell(r.segmento === 'Veterinário' ? r.produto + ' (veterinário)' : r.produto);
+      const to = cell(r.orgao);
+      if (r.ativo !== false && r.primeira_vez && r.primeira_vez === ULT) { const n = document.createElement('span'); n.className = 'tag novo'; n.style.marginLeft = '6px'; n.textContent = 'novo'; to.appendChild(n); }
+      else if (r.alterado_em && r.alterado_em === ULT) { const n = document.createElement('span'); n.className = 'tag'; n.style.marginLeft = '6px'; n.textContent = 'alterado'; to.appendChild(n); }
+      if (r.ativo === false) { const n = document.createElement('span'); n.className = 'tag'; n.style.marginLeft = '6px'; n.textContent = 'saiu do plano'; to.appendChild(n); }
+      cell(r.uf || ''); cell(r.segmento === 'Veterinário' ? r.produto + ' (veterinário)' : r.produto);
       const tn = tr.insertCell(); const sp = document.createElement('span'); sp.className = 'tag' + (r.natureza === NOVO ? ' novo' : ''); sp.textContent = r.natureza === NOVO ? 'Novo' : 'Manutenção/peças'; tn.appendChild(sp);
       cell(r.descricao, 'desc');
       cell(r.quantidade ? fmtInt.format(r.quantidade) : '—', 'num');
