@@ -50,5 +50,5 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           PCA_ANOS: ${{ github.event.inputs.anos }}
           PCA_DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '0' }}
-          PCA_WORKERS: "4"
+          PCA_WORKERS: "6"
         run: python coleta/pca_coleta.py
