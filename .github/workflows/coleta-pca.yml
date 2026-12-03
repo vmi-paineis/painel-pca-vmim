@@ -1,3 +1,11 @@
+# AVISO DE PROVENIÊNCIA — Gerado no ambiente da Prime Holding.
+# Modelo: Claude Opus 5.5 (claude-opus-5-5)
+# Solicitante: não informado
+#
+# Coleta semanal dos PCAs do PNCP e atualização do Supabase (painel VMI Médica).
+# Segredos necessários (Settings > Secrets and variables > Actions > Secrets):
+#   SUPABASE_URL, SUPABASE_SERVICE_KEY
+
 name: Coleta PCA (PNCP -> Supabase)
 
 on:
@@ -25,11 +33,11 @@ concurrency:
 jobs:
   coleta:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 300
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -42,5 +50,5 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           PCA_ANOS: ${{ github.event.inputs.anos }}
           PCA_DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '0' }}
-          PCA_WORKERS: "10"
+          PCA_WORKERS: "4"
         run: python coleta/pca_coleta.py
