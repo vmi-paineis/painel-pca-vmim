@@ -134,13 +134,7 @@ def classificar(x: dict, orgao: str = "") -> tuple[str, str, str] | None:
 class PNCPCliente:
     def __init__(self) -> None:
         self.s = requests.Session()
-        self.s.headers.update({
-           "User-Agent": os.environ.get("PCA_USER_AGENT") or
-           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-            Accept": "application/json, text/plain, */*",
-            Accept-Language": "pt-BR,pt;q=0.9",
-            Referer": "https://pncp.gov.br/app/pca",
-        }) 
+        self.s.headers["User-Agent"] = "PrimeHolding-PCA-Monitor/2.0"
         a = requests.adapters.HTTPAdapter(pool_connections=32, pool_maxsize=32)
         self.s.mount("https://", a)
 
@@ -397,4 +391,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
