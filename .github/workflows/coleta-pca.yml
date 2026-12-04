@@ -2,9 +2,9 @@
 # Modelo: Claude Opus 5.5 (claude-opus-5-5)
 # Solicitante: não informado
 #
-# Coleta semanal dos PCAs do PNCP e atualização do Supabase (painel VMI Médica).
-# Segredos necessários (Settings > Secrets and variables > Actions > Secrets):
-#   SUPABASE_URL, SUPABASE_SERVICE_KEY
+# Coleta semanal dos PCAs do PNCP, atualização do Supabase e alerta no Teams.
+# Segredos (Settings > Secrets and variables > Actions > Secrets):
+#   SUPABASE_URL, SUPABASE_SERVICE_KEY, TEAMS_WEBHOOK_URL
 
 name: Coleta PCA (PNCP -> Supabase)
 
@@ -19,7 +19,11 @@ on:
         required: false
         default: ""
       dry_run:
-        description: "Só testar (não grava no Supabase)"
+        description: "Só testar a coleta (não grava no Supabase e não envia alerta)"
+        type: boolean
+        default: false
+      apenas_alerta:
+        description: "Só enviar o alerta do Teams com os dados da última coleta (não coleta)"
         type: boolean
         default: false
 
@@ -45,6 +49,8 @@ jobs:
         run: pip install -r coleta/requirements.txt
 
       - name: Coletar PNCP e atualizar Supabase
+        id: coleta
+        if: github.event.inputs.apenas_alerta != 'true'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
@@ -52,3 +58,14 @@ jobs:
           PCA_DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '0' }}
           PCA_WORKERS: "6"
         run: python coleta/pca_coleta.py
+
+      - name: Enviar alerta no Teams
+        if: always() && github.event.inputs.dry_run != 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}
+          COLETA_RESULTADO: ${{ steps.coleta.outcome }}
+          ALERTA_VALOR_URGENTE: "1000000"
+          PAINEL_URL: "https://vmi-paineis.github.io/painel-pca-vmim/"
+        run: python coleta/alerta_teams.py
