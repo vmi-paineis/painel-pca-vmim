@@ -77,6 +77,16 @@ button, input, select { font: inherit; }
 .guia b { display: block; font-size: 14px; margin-bottom: 2px; color: var(--titulo); }
 .filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
 .filtros label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--secundaria); }
+.novidades { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 10px; }
+.nov { text-align: left; border: 1px solid var(--linha); border-left: 5px solid var(--primaria); background: var(--fundo); border-radius: var(--raio); padding: 12px 14px; cursor: pointer; font: inherit; color: var(--texto); }
+.nov:hover { border-color: var(--primaria); }
+.nov.ativo { background: var(--fundo-suave); border-color: var(--primaria); box-shadow: inset 0 0 0 1px var(--primaria); }
+.nov:disabled { cursor: default; opacity: .55; }
+.nov .n { font-family: var(--fonte-titulo); font-weight: 700; font-size: 26px; color: var(--titulo); font-variant-numeric: tabular-nums; }
+.nov .r { font-size: 13px; color: var(--titulo); font-weight: 700; }
+.nov .v { font-size: 12px; color: var(--secundaria); margin-top: 2px; }
+.nov.alt { border-left-color: var(--serie2); }
+.nov.sai { border-left-color: var(--erro); }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
 .kpi { border-top: 3px solid var(--primaria); }
 .kpi .rot { font-size: 12px; color: var(--secundaria); text-transform: uppercase; letter-spacing: .03em; }
@@ -152,6 +162,16 @@ footer.base { border-top: 1px solid var(--linha); padding: 12px 24px; font-size:
       <h1>Oportunidades nos planos de compra dos órgãos públicos</h1>
       <p class="sub" id="fonte-info">Planos de Contratações Anuais (PCA) de 2026 e 2027 publicados no PNCP.</p>
       <p class="lead" id="resumo">—</p>
+    </section>
+
+    <section class="card" id="quadro-novidades">
+      <h2 id="nov-titulo">Novidades da última coleta</h2>
+      <p class="hint">Clique num número para ver só esses itens no painel. Clique de novo para voltar a todos.</p>
+      <div class="novidades">
+        <button class="nov" type="button" data-nov="novos"><div class="n" id="nov-novos">—</div><div class="r">novos itens nos planos</div><div class="v" id="nov-novos-v"></div></button>
+        <button class="nov alt" type="button" data-nov="alterados"><div class="n" id="nov-alterados">—</div><div class="r">itens alterados</div><div class="v" id="nov-alterados-v">quantidade, valor, data ou descrição</div></button>
+        <button class="nov sai" type="button" data-nov="sairam"><div class="n" id="nov-sairam">—</div><div class="r">saíram do plano</div><div class="v" id="nov-sairam-v">o órgão retirou do PCA</div></button>
+      </div>
     </section>
 
     <section class="card suave">
@@ -430,6 +450,12 @@ footer.base { border-top: 1px solid var(--linha); padding: 12px 24px; font-size:
     const ev = el.tagName === 'INPUT' ? 'input' : 'change';
     el.addEventListener(ev, () => { clearTimeout(t); const f = () => setP({ [el.dataset.param]: el.value }); if (ev === 'input') t = setTimeout(f, 300); else f(); });
   });
+  document.querySelectorAll('.nov').forEach((b) => b.addEventListener('click', () => {
+    const v = b.dataset.nov;
+    if (P.novidade === v) setP({ novidade: '', ano: DEF.ano });
+    else setP({ novidade: v, ano: '', produto: '', natureza: '', uf: '', esfera: '', busca: '' });
+    document.getElementById('tela-painel').scrollIntoView({ behavior: 'smooth' });
+  }));
   $('#limpar').addEventListener('click', () => { P = { ...DEF }; setP({}); });
   $('#mais').addEventListener('click', () => { limite += 100; desenharTabela(aplica(DADOS).sort((a, b) => b.valor_total - a.valor_total)); });
   $('#exportar').addEventListener('click', () => {
@@ -463,7 +489,25 @@ footer.base { border-top: 1px solid var(--linha); padding: 12px 24px; font-size:
   }
   function vazio(el) { el.replaceChildren(); const p = document.createElement('p'); p.className = 'hint'; p.textContent = 'Nenhum item com os filtros atuais.'; el.appendChild(p); }
 
+  function desenharNovidades() {
+    const ativos = DADOS.filter((r) => r.ativo !== false);
+    const grupos = {
+      novos: ativos.filter((r) => r.primeira_vez === ULT),
+      alterados: ativos.filter((r) => r.alterado_em === ULT && r.primeira_vez !== ULT),
+      sairam: DADOS.filter((r) => r.ativo === false && r.saiu_em === ULT)
+    };
+    $('#nov-titulo').textContent = 'Novidades da última coleta' + (ULT ? ' (' + fdata(ULT) + ')' : '');
+    Object.entries(grupos).forEach(([k, rows]) => {
+      $('#nov-' + k).textContent = fmtInt.format(rows.length);
+      const b = document.querySelector('.nov[data-nov="' + k + '"]');
+      b.disabled = rows.length === 0;
+      b.classList.toggle('ativo', P.novidade === k);
+      if (rows.length) $('#nov-' + k + '-v').textContent = 'R$ ' + brl(d3.sum(rows, (r) => r.valor_total)).replace('R$ ', '') + ' em valor estimado';
+    });
+  }
+
   function desenhar() {
+    desenharNovidades();
     const filtrado = aplica(DADOS).sort((a, b) => b.valor_total - a.valor_total);
     // KPIs e frase
     const valor = d3.sum(filtrado, (r) => r.valor_total);
