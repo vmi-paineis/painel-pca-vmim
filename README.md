@@ -8,10 +8,15 @@ Página estática (um único `index.html`) com login e dados no **Supabase**.
 O repositório guarda **só a página**: os dados ficam numa tabela do Supabase que só usuários logados conseguem ler (RLS). Assim, mesmo com o link da página público, quem não tem login não vê nenhum número.
 
 ```
-index.html            página do painel (login + painel), layout VMI Médica
-supabase/setup.sql    cria a tabela pca_itens com RLS (leitura só para logados)
-dados/pca_itens.csv   dados para importar no Supabase (NÃO publicar; está no .gitignore)
-.gitignore            impede que CSV/planilhas subam para o repositório
+index.html                        página do painel (login + painel), layout VMI Médica
+config.js                         URL e chave PÚBLICA do Supabase (criar a partir de config.exemplo.js)
+config.exemplo.js                 modelo do config.js
+coleta/pca_coleta.py              coleta semanal PNCP -> Supabase
+coleta/requirements.txt           dependências da coleta
+.github/workflows/coleta-pca.yml  agendamento no GitHub Actions (segunda-feira, 06:17)
+supabase/setup.sql                cria a tabela pca_itens com RLS (leitura só para logados)
+supabase/migracao_etapa1.sql      colunas de novidades + tabela de execuções (coletas)
+.gitignore                        impede que CSV/planilhas subam para o repositório
 ```
 
 ## 1. Supabase (uma vez)
@@ -30,12 +35,14 @@ dados/pca_itens.csv   dados para importar no Supabase (NÃO publicar; está no .
 
 ## 2. Configurar a página
 
-Abra `index.html` e preencha o bloco `CONFIG` no início:
+Crie o arquivo `config.js` (copiando `config.exemplo.js`) e preencha:
 
 ```js
-SUPABASE_URL: 'https://xxxxxxxx.supabase.co',   // Project Settings → API → Project URL
-SUPABASE_ANON_KEY: '...'                       // Project Settings → API → chave anon / publishable
+SUPABASE_URL: 'https://xxxxxxxx.supabase.co',   // Project Settings → Data API
+SUPABASE_ANON_KEY: '...'                       // Project Settings → API Keys → publishable / anon
 ```
+
+O `index.html` não guarda configuração: atualizações futuras da página não apagam seus valores.
 
 - A chave **anon/publishable** foi feita para ficar no navegador; quem protege os dados é o RLS do passo 1.
 - **Nunca** coloque a chave `service_role` (ou "secret") na página nem no repositório: ela ignora o RLS e dá acesso total ao banco.
@@ -50,13 +57,63 @@ Observações:
 - GitHub Pages a partir de repositório **privado** exige plano pago (Pro/Team/Enterprise). Com repositório público tudo bem, pois os dados não estão no repositório.
 - Também funciona em Netlify, Vercel ou Cloudflare Pages (basta publicar a pasta).
 
-## 4. Atualizar os dados
+## 4. Atualização automática (Etapa 1)
 
-1. Rode a coleta (`pncp_pca_monitor.py`) e gere o CSV no mesmo formato de `dados/pca_itens.csv`.
-2. No Supabase, substitua os dados: SQL Editor → `truncate table pca_itens;` e importe o novo CSV (passo 1.3).
-3. A página mostra a data da coleta (coluna `coletado_em`) automaticamente.
+A coleta roda sozinha **toda segunda-feira às 06:17** (GitHub Actions) e grava direto no Supabase.
 
-Próximo passo sugerido: o script enviar os dados direto para o Supabase (upsert), rodando num servidor ou agendador da empresa com a chave de serviço guardada em variável de ambiente/cofre — nunca no repositório.
+### 4.1 Preparar o banco (uma vez)
+SQL Editor → cole `supabase/migracao_etapa1.sql` → **Run**.
+Isso cria as colunas `primeira_vez`, `visto_em`, `alterado_em`, `ativo`, `saiu_em` e a tabela `coletas`.
+
+### 4.2 Cadastrar os segredos no GitHub (uma vez)
+Repositório → **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Nome | Valor |
+|---|---|
+| `SUPABASE_URL` | URL do projeto (`https://xxxxxxxx.supabase.co`) |
+| `SUPABASE_SERVICE_KEY` | chave **secret** (Project Settings → API Keys → Secret keys) ou a `service_role` (aba Legacy) |
+
+A chave secreta fica só nos Secrets (criptografada; ninguém consegue lê-la depois de salva). Ela nunca vai para arquivos do repositório nem para o `config.js`.
+
+### 4.3 Primeiro teste
+**Actions → Coleta PCA (PNCP -> Supabase) → Run workflow**:
+1. Marque **Só testar (não grava no Supabase)** e rode. Confirma que o GitHub consegue acessar o PNCP (resumo ao final mostra planos e itens lidos).
+2. Rode de novo sem marcar. Leva de 20 a 60 minutos. Ao final, o resumo mostra novos, alterados e itens que saíram do plano.
+
+### 4.4 No dia a dia
+- O painel mostra a data da última coleta e o filtro **Novidades** (novos, alterados, saíram do plano).
+- Histórico das execuções: Supabase → Table Editor → `coletas`.
+- Se o PNCP falhar em mais de 3% dos planos, a coleta grava o que leu mas **não marca nada como "saiu do plano"** (status `parcial`) e o GitHub avisa por e-mail.
+- Repositório público: o GitHub pausa agendamentos após 60 dias sem nenhum commit. Se isso acontecer, aparece um aviso em Actions com o botão para reativar.
+
+### Atualização manual (se precisar)
+Actions → Run workflow (a qualquer momento). Para outros anos, preencha o campo "Anos" (ex.: `2027 2028`).
+
+
+## 5. Alerta semanal no Teams (Etapa 2)
+
+Logo depois da coleta de segunda-feira, um cartão é publicado num canal do Teams com:
+novos, alterados e que saíram do plano (quantidade e valor), **URGENTES** (novos acima de R$ 1 milhão),
+novos por estado, os principais itens de cada grupo e botões que abrem o painel já filtrado.
+Se a coleta falhar, o canal recebe um aviso com o link da execução.
+
+### 5.1 Criar o webhook no Teams (uma vez)
+1. Crie (ou escolha) o canal que vai receber os alertas e adicione as pessoas que devem recebê-los.
+2. No canal: **⋯ (Mais opções) → Workflows** → modelo **"Send webhook alerts to a channel"**
+   (ou "Post to a channel when a webhook request is received").
+3. Confirme a equipe e o canal e clique em **Add workflow**. Copie o endereço (URL) gerado.
+4. Esse endereço permite publicar no canal: trate como senha. Não coloque em arquivo nem envie por chat.
+
+### 5.2 Guardar no GitHub
+**Settings → Secrets and variables → Actions → New repository secret**
+- Name: `TEAMS_WEBHOOK_URL` · Secret: o endereço copiado no passo 5.1.
+  (Para mais de um canal, separe os endereços por vírgula.)
+
+### 5.3 Testar
+**Actions → Coleta PCA → Run workflow** → marque **"Só enviar o alerta do Teams"**.
+O cartão chega em segundos com os dados da última coleta, sem rodar a coleta.
+
+Ajustes: valor do urgente em `ALERTA_VALOR_URGENTE` e endereço do painel em `PAINEL_URL`, no `coleta-pca.yml`.
 
 ## O que a página faz
 
@@ -74,3 +131,5 @@ Próximo passo sugerido: o script enviar os dados direto para o Supabase (upsert
 | Dados vazarem pelo repositório | Dados não ficam no repositório (`.gitignore` em `dados/` e `*.csv`). |
 | Chave exposta | Só a chave pública vai na página; a `service_role` nunca. |
 | Página alterar dados | Só existe política de leitura (`select`); não há escrita pela página. |
+| Webhook do Teams | Só nos Secrets do GitHub (`TEAMS_WEBHOOK_URL`); quem tiver o endereço consegue publicar no canal. |
+| Chave secreta da coleta | Só nos Secrets do GitHub; o workflow tem permissão apenas de leitura do repositório. |
