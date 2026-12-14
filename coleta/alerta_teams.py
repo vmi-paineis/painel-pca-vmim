@@ -4,7 +4,7 @@ AVISO DE PROVENIÊNCIA — Gerado no ambiente da Prime Holding.
 Modelo: Claude Opus 5.5 (claude-opus-5-5)
 Solicitante: não informado
 
-Alerta semanal no Microsoft Teams — Painel PCA VMI Médica
+Alerta semanal no Microsoft Teams e por e-mail — Painel PCA VMI Médica
 ----------------------------------------------------------
 Roda logo depois da coleta (mesmo workflow). Lê no Supabase o que mudou na última
 coleta e publica um cartão no canal do Teams:
@@ -13,6 +13,8 @@ coleta e publica um cartão no canal do Teams:
   - novos por estado e lista dos principais alterados / que saíram;
   - botões que abrem o painel já filtrado.
 Se a coleta falhou, publica um aviso curto com o link da execução no GitHub.
+O mesmo pedido leva "assunto" e "html" (versão e-mail do cartão), usados pelo passo
+"Enviar um email (V2)" do fluxo do Power Automate.
 
 Variáveis de ambiente (GitHub > Settings > Secrets and variables > Actions):
   SUPABASE_URL, SUPABASE_SERVICE_KEY   (as mesmas da coleta)
@@ -27,7 +29,9 @@ Opcionais:
 from __future__ import annotations
 
 import datetime as dt
+import html as html_lib
 import os
+import re
 import sys
 from collections import defaultdict
 
@@ -187,7 +191,73 @@ def montar_falha(run_url: str | None, coleta: dict | None) -> dict:
     return cartao(corpo, acoes)
 
 
+# ---------------------------------------------------------------------------
+# Versão em e-mail (HTML) do mesmo cartão — usada pelo passo "Enviar um email"
+# do fluxo do Power Automate (campos "assunto" e "html" do pedido).
+# ---------------------------------------------------------------------------
+COR_MARCA = "#C09A47"
+COR_TEXTO = "#1C1C1C"
+COR_SUAVE = "#555555"
+CORES = {"Attention": "#B3261E", "Warning": "#B26A00", "Good": "#2E7D32"}
+
+
+def _md(t: str) -> str:
+    """Converte o markdown simples dos cartões (**negrito**, quebra de linha) em HTML seguro."""
+    t = html_lib.escape(t)
+    t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
+    return t.replace("  \n", "<br>").replace("\n", "<br>")
+
+
+def cartao_para_html(payload: dict) -> tuple[str, str]:
+    card = payload["attachments"][0]["content"]
+    partes, assunto = [], "Painel PCA — VMI Médica"
+    grandes = [b for b in card["body"] if b.get("type") == "TextBlock" and b.get("size") == "Large"]
+    if grandes:
+        assunto = "Painel PCA — " + grandes[0]["text"].replace("⚠️ ", "")
+    for b in card["body"]:
+        if b.get("type") == "TextBlock":
+            cor = CORES.get(b.get("color"), COR_TEXTO)
+            txt = _md(b["text"])
+            if b.get("size") == "Large":
+                partes.append(f'<h2 style="margin:4px 0 12px;font-size:20px;color:{cor};">{txt}</h2>')
+            elif b.get("size") == "Medium":
+                cor_t = CORES.get(b.get("color"), "#8A6A1F")
+                partes.append(f'<h3 style="margin:22px 0 8px;padding-top:12px;border-top:1px solid #E3D7BC;'
+                              f'font-size:16px;color:{cor_t};">{txt}</h3>')
+            elif b.get("isSubtle"):
+                partes.append(f'<p style="margin:2px 0;font-size:12px;color:{COR_SUAVE};">{txt}</p>')
+            else:
+                partes.append(f'<p style="margin:6px 0;font-size:14px;line-height:1.45;color:{cor};">{txt}</p>')
+        elif b.get("type") == "FactSet":
+            linhas = "".join(
+                f'<tr><td style="padding:6px 14px 6px 0;font-weight:bold;color:{COR_TEXTO};white-space:nowrap;">'
+                f'{html_lib.escape(f["title"])}</td><td style="padding:6px 0;color:{COR_TEXTO};">'
+                f'{html_lib.escape(f["value"])}</td></tr>' for f in b.get("facts", []))
+            partes.append('<table role="presentation" style="border-collapse:collapse;font-size:14px;'
+                          f'margin:6px 0 10px;">{linhas}</table>')
+    botoes = "".join(
+        f'<a href="{html_lib.escape(a["url"])}" style="display:inline-block;margin:0 8px 8px 0;padding:10px 16px;'
+        f'background:{COR_MARCA};color:#FFFFFF;text-decoration:none;border-radius:6px;font-weight:bold;'
+        f'font-size:14px;">{html_lib.escape(a["title"])}</a>'
+        for a in card.get("actions", []) if a.get("url"))
+    corpo = "".join(partes)
+    html = (
+        '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"></head>'
+        '<body style="margin:0;padding:0;background:#F7F3EA;">'
+        '<table role="presentation" width="100%" style="background:#F7F3EA;border-collapse:collapse;">'
+        '<tr><td align="center" style="padding:20px 10px;">'
+        '<table role="presentation" width="680" style="max-width:680px;width:100%;background:#FFFFFF;'
+        f'border-collapse:collapse;border-top:5px solid {COR_MARCA};font-family:Calibri,Segoe UI,Arial,sans-serif;">'
+        f'<tr><td style="padding:22px 26px;">{corpo}<div style="margin-top:22px;">{botoes}</div>'
+        f'<p style="margin:18px 0 0;font-size:11px;color:{COR_SUAVE};border-top:1px solid #E3D7BC;padding-top:10px;">'
+        'Mensagem automática do Painel PCA — VMI Médica. Fonte: PNCP (dados públicos). '
+        'Valores são estimativas dos órgãos.</p>'
+        '</td></tr></table></td></tr></table></body></html>')
+    return assunto, html
+
+
 def enviar(payload: dict) -> None:
+    payload["assunto"], payload["html"] = cartao_para_html(payload)
     urls = [u.strip() for u in (os.environ.get("TEAMS_WEBHOOK_URL") or "").split(",") if u.strip()]
     if not urls:
         raise SystemExit("TEAMS_WEBHOOK_URL não definido.")
