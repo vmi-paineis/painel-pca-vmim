@@ -12,7 +12,8 @@ coleta e publica um cartão no canal do Teams:
   - URGENTES: itens novos com valor total >= ALERTA_VALOR_URGENTE (padrão R$ 1 milhão);
   - novos por estado e lista dos principais alterados / que saíram;
   - botões que abrem o painel já filtrado.
-Se a coleta falhou, publica um aviso curto com o link da execução no GitHub.
+Se a coleta falhou, NÃO envia nada à equipe: a etapa termina com erro e o GitHub
+avisa só o responsável pelo repositório.
 O mesmo pedido leva "assunto" e "html" (versão e-mail do cartão), usados pelo passo
 "Enviar um email (V2)" do fluxo do Power Automate.
 
@@ -289,8 +290,13 @@ def main() -> int:
         # coleta "parcial" termina com código 1, mas gravou dados: manda o resumo com aviso
         parcial_ok = recente and ultima.get("status") == "parcial"
         if (resultado == "failure" and not parcial_ok) or (ultima and ultima.get("status") in ("erro", "executando")):
-            enviar(montar_falha(run_url, ultima if recente else None))
-            return 0
+            # Falha de coleta NÃO vai para o Teams/e-mail da equipe. A etapa termina com erro,
+            # e o próprio GitHub avisa por e-mail só o responsável pelo repositório.
+            msg = (ultima or {}).get("mensagem") or "sem detalhe"
+            print(f"Coleta não concluída ({msg}). Nenhum alerta enviado à equipe.")
+            if run_url:
+                print(f"Execução: {run_url}")
+            return 1
 
     topo = sb.get("pca_itens", {"select": "visto_em", "order": "visto_em.desc.nullslast", "limit": 1})
     ult = topo[0]["visto_em"] if topo else None
