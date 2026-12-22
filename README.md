@@ -146,6 +146,12 @@ Na primeira carga os itens antigos entram com a data da proposta, então não ap
 Toda segunda-feira o Transferegov é coletado primeiro, depois o PCA. O alerta de segunda ganha a seção "Transferegov" (novos itens, mudanças de situação como "em análise → aprovada" e outros alterados) e o botão "Ver Transferegov".
 Se a coleta do Transferegov falhar, a do PCA roda normalmente e a seção do Transferegov fica fora do alerta, sem aviso para a equipe.
 
+### 6.5 Etapa real das propostas
+A coleta também lê os arquivos de convênios, compras (cotações e licitações) e contratos do Transferegov e calcula a etapa de cada proposta: 1 em análise · 2 aprovada, aguardando convênio · 3 convênio assinado, compra não iniciada · 4 compra em andamento · 5 compra parcial · 6 compra concluída · 7 encerrado · 8 rejeitada, cancelada ou parada. Oportunidades abertas = etapas 1 a 5.
+Também grava o prazo do convênio (fim da vigência), as prorrogações, o recurso já liberado e os fornecedores contratados.
+Instalação: rode `supabase/migracao_transferegov_etapas.sql` no SQL Editor ANTES de subir `transferegov.html`, `coleta/transferegov_coleta.py` e `coleta/alerta_teams.py`. Depois, Run workflow com "transferegov" (não envia alerta).
+O alerta de segunda passa a listar as mudanças de etapa e os convênios com compra aberta que vencem em até 120 dias (`ALERTA_PRAZO_DIAS`).
+
 ## O que a página faz
 
 - Tela de login (e-mail e senha), "Esqueci minha senha" e botão Sair.

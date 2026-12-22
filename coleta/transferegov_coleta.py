@@ -17,6 +17,11 @@ são feitas por cotação própria e quase nunca aparecem no PNCP.
 2. Seleciona os itens do portfólio VMI Médica (bens: raio X, tomógrafo, ressonância,
    mamógrafo, arco cirúrgico, acelerador linear; uso médico e veterinário).
 3. Junta com a proposta (entidade, CNPJ, UF, município, situação, ministério, valores).
+3b. Descobre a etapa real de cada proposta cruzando com os arquivos de convênios,
+   compras (cotações/licitações) e contratos: em análise, aguardando convênio,
+   convênio assinado sem compra, compra em andamento, compra parcial, concluída,
+   encerrado ou parada. Guarda o prazo do convênio (fim da vigência), o valor já
+   liberado e os fornecedores contratados.
 4. Grava na tabela `tg_itens` do Supabase (upsert por `id`), com a mesma lógica do PCA:
    novo -> primeira_vez = hoje; mudou -> o gatilho marca alterado_em (e guarda a
    situação anterior); sumiu do arquivo -> ativo = false e saiu_em = hoje (só se a
@@ -59,6 +64,22 @@ from pca_coleta import TZ, Supabase, norm, resumo_github
 BASE_URL = os.environ.get("TG_BASE_URL") or "https://api-publica.transferegov.gestao.gov.br/downloads/dadosgov"
 ARQ_ITENS = "siconv_plano_aplicacao_detalhado.zip"
 ARQ_PROPOSTAS = "siconv_proposta.zip"
+ARQ_CONVENIOS = "siconv_convenio.zip"        # ~19 MB
+ARQ_COMPRAS = "siconv_licitacao.zip"          # ~28 MB (cotações e licitações)
+ARQ_CONTRATOS = "siconv_contrato.zip"         # ~77 MB
+PARADA_ANOS = 2      # proposta sem convênio há mais de 2 anos = parada
+PARCIAL = 0.7        # compras concluídas < 70% do valor do convênio = compra parcial
+
+ETAPAS = {
+    1: "Proposta em análise",
+    2: "Aprovada, aguardando convênio",
+    3: "Convênio assinado, compra não iniciada",
+    4: "Compra em andamento",
+    5: "Compra parcial (pode haver itens pendentes)",
+    6: "Compra concluída",
+    7: "Encerrado",
+    8: "Rejeitada, cancelada ou parada",
+}
 MIN_LINHAS_ITENS = 1_000_000      # o arquivo tem ~4,9 milhões; menos que isso = arquivo incompleto
 MIN_LINHAS_PROPOSTAS = 500_000    # ~1,2 milhão
 QUEDA_MAX = 0.30                  # 30% menos itens do portfólio que na última coleta = não desativa nada
@@ -267,6 +288,121 @@ def ler_propostas(caminho: str, ids: set[str]) -> tuple[int, dict[str, dict]]:
     return lidos, props
 
 
+def filtrar(caminho: str, coluna: str, chaves: set[str], campos: list[str]) -> list[dict]:
+    """Linhas do CSV cujo `coluna` está em `chaves`, só com os `campos` pedidos."""
+    cab, leitor = linhas_csv(caminho)
+    ix = {c: i for i, c in enumerate(cab)}
+    if coluna not in ix:
+        raise RuntimeError(f"coluna {coluna} ausente em {os.path.basename(caminho)}")
+    k = ix[coluna]
+    out = []
+    for row in leitor:
+        if len(row) > k and row[k].strip() in chaves:
+            out.append({c: (row[ix[c]].strip() if c in ix and ix[c] < len(row) else "") for c in campos + [coluna]})
+    return out
+
+
+def etapa_da_proposta(p: dict, conv: dict | None, compras: list[dict], contratos: list[dict],
+                      hoje: dt.date) -> dict:
+    """Etapa real da proposta e dados do convênio/compra (vale para todos os itens dela)."""
+    info = {"nr_convenio": None, "situacao_convenio": None, "data_assinatura": None,
+            "fim_vigencia_convenio": None, "qtd_prorrogacoes": None, "valor_convenio": None,
+            "valor_desembolsado": None, "compras_qtd": len(compras), "compras_resumo": None,
+            "valor_compras": None, "ultima_compra": None, "fornecedores": None, "valor_contratado": None}
+    antiga = bool(p.get("data_proposta")) and p["data_proposta"] < (hoje - dt.timedelta(days=365 * PARADA_ANOS)).isoformat()
+    if compras:
+        partes = []
+        for c in sorted(compras, key=lambda c: data_iso(c["DATA_HOMOLOGACAO_LICITACAO"]) or "9999"):
+            tipo = c["TP_PROCESSO_COMPRA"] or c["MODALIDADE_LICITACAO"] or "Compra"
+            st = "concluída" if c["STATUS_LICITACAO"].upper() == "CONCLUIDO" else "em elaboração"
+            h = data_iso(c["DATA_HOMOLOGACAO_LICITACAO"])
+            partes.append(f"{tipo} {st}" + (f" em {h[8:10]}/{h[5:7]}/{h[:4]}" if h else ""))
+        info["compras_resumo"] = "; ".join(partes)[:500]
+        concl = [c for c in compras if c["STATUS_LICITACAO"].upper() == "CONCLUIDO"]
+        info["valor_compras"] = sum(numero(c["VALOR_LICITACAO"]) or 0 for c in concl) or None
+        datas = [d for d in (data_iso(c["DATA_HOMOLOGACAO_LICITACAO"]) or data_iso(c["DATA_PUBLICACAO_LICITACAO"])
+                             for c in compras) if d]
+        info["ultima_compra"] = max(datas) if datas else None
+    if contratos:
+        por_forn: Counter = Counter()
+        for k in contratos:
+            por_forn[k["NOME_FORNECEDOR_CONTRATO"] or "—"] += numero(k["VALOR_GLOBAL_CONTRATO"]) or 0
+        info["fornecedores"] = "; ".join(n for n, _ in por_forn.most_common(4))[:500]
+        info["valor_contratado"] = sum(por_forn.values()) or None
+
+    if conv:
+        info.update({
+            "nr_convenio": conv["NR_CONVENIO"] or None,
+            "situacao_convenio": conv["SIT_CONVENIO"] or None,
+            "data_assinatura": data_iso(conv["DIA_ASSIN_CONV"]),
+            "fim_vigencia_convenio": data_iso(conv["DIA_FIM_VIGENC_CONV"]),
+            "qtd_prorrogacoes": int(conv["QTD_PRORROGA"]) if conv["QTD_PRORROGA"].isdigit() else None,
+            "valor_convenio": numero(conv["VL_GLOBAL_CONV"]),
+            "valor_desembolsado": numero(conv["VL_DESEMBOLSADO_CONV"]),
+        })
+        sc = norm(conv["SIT_CONVENIO"])
+        fim = info["fim_vigencia_convenio"]
+        if re.search(r"anulad|cancelad|rescind|extint", sc):
+            n = 8
+        elif "prestacao de contas" in sc:
+            n = 7
+        elif "plano de trabalho aprovado" in sc or "aguardando" in sc and "assin" in sc:
+            n = 8 if antiga else 2
+        elif fim and fim < hoje.isoformat():
+            n = 7                                   # prazo do convênio vencido
+        elif not compras:
+            n = 3
+        elif any(c["STATUS_LICITACAO"].upper() != "CONCLUIDO" for c in compras):
+            n = 4
+        elif (info["valor_convenio"] or 0) > 0 and (info["valor_compras"] or 0) < PARCIAL * info["valor_convenio"]:
+            n = 5
+        else:
+            n = 6
+    elif p.get("situacao_grupo") == "Rejeitada ou cancelada" or antiga:
+        n = 8
+    elif p.get("situacao_grupo") == "Aprovada":
+        n = 2
+    else:
+        n = 1
+    if p.get("situacao_grupo") == "Rejeitada ou cancelada" and n in (1, 2):
+        n = 8
+    info["etapa_ordem"], info["etapa"] = n, ETAPAS[n]
+    return info
+
+
+def enriquecer(props: dict[str, dict], pasta: str, hoje: dt.date) -> dict[str, dict]:
+    """{id_proposta: dados de etapa/convênio/compra}. Lança exceção se algum arquivo falhar."""
+    ids = set(props)
+    cam = baixar(ARQ_CONVENIOS, pasta)
+    convs = filtrar(cam, "ID_PROPOSTA", ids, ["NR_CONVENIO", "DIA_ASSIN_CONV", "SIT_CONVENIO",
+                    "DIA_FIM_VIGENC_CONV", "QTD_PRORROGA", "VL_GLOBAL_CONV", "VL_DESEMBOLSADO_CONV"])
+    os.remove(cam)
+    conv_por_prop = {c["ID_PROPOSTA"]: c for c in convs}
+    nrs = {c["NR_CONVENIO"] for c in convs if c["NR_CONVENIO"]}
+    cam = baixar(ARQ_COMPRAS, pasta)
+    compras = filtrar(cam, "NR_CONVENIO", nrs, ["ID_LICITACAO", "TP_PROCESSO_COMPRA", "MODALIDADE_LICITACAO",
+                      "STATUS_LICITACAO", "DATA_HOMOLOGACAO_LICITACAO", "DATA_PUBLICACAO_LICITACAO", "VALOR_LICITACAO"])
+    os.remove(cam)
+    compras_por_conv: dict[str, list] = {}
+    for c in compras:
+        compras_por_conv.setdefault(c["NR_CONVENIO"], []).append(c)
+    cam = baixar(ARQ_CONTRATOS, pasta)
+    contratos = filtrar(cam, "ID_LICITACAO", {c["ID_LICITACAO"] for c in compras},
+                        ["NOME_FORNECEDOR_CONTRATO", "VALOR_GLOBAL_CONTRATO"])
+    os.remove(cam)
+    contr_por_lic: dict[str, list] = {}
+    for k in contratos:
+        contr_por_lic.setdefault(k["ID_LICITACAO"], []).append(k)
+    log.info("Convênios: %d | compras: %d | contratos: %d", len(convs), len(compras), len(contratos))
+    out = {}
+    for idp, p in props.items():
+        conv = conv_por_prop.get(idp)
+        cps = compras_por_conv.get(conv["NR_CONVENIO"], []) if conv else []
+        cts = [k for c in cps for k in contr_por_lic.get(c["ID_LICITACAO"], [])]
+        out[idp] = etapa_da_proposta(p, conv, cps, cts, hoje)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Supabase
 # ---------------------------------------------------------------------------
@@ -316,6 +452,13 @@ def main() -> int:
         cam_prop = baixar(ARQ_PROPOSTAS, pasta)
         lidos_prop, props = ler_propostas(cam_prop, set(por_proposta))
         os.remove(cam_prop)
+        props = {k: v for k, v in props.items() if v["ano"] is None or v["ano"] >= ano_min}
+        try:
+            etapas = enriquecer(props, pasta, hoje)
+            erro_etapas = ""
+        except Exception as e:   # sem etapa nesta semana: grava o resto e mantém a etapa anterior
+            log.warning("Não foi possível calcular as etapas: %s", e)
+            etapas, erro_etapas = {}, f"etapas não atualizadas: {str(e)[:200]}"
 
         itens, sem_proposta = [], 0
         for idp, lista in por_proposta.items():
@@ -326,7 +469,7 @@ def main() -> int:
             if p["ano"] is not None and p["ano"] < ano_min:
                 continue
             for it in lista:
-                itens.append({**it, **p})
+                itens.append({**it, **p, **etapas.get(idp, {})})
         itens = list({i["id"]: i for i in itens}.values())
 
         anterior = sb.ultima_coleta_tg_ok() if sb else None
@@ -334,11 +477,13 @@ def main() -> int:
         arquivos_ok = lidos_itens >= MIN_LINHAS_ITENS and lidos_prop >= MIN_LINHAS_PROPOSTAS
         queda = bool(anterior and anterior.get("itens_portfolio")
                      and len(itens) < (1 - QUEDA_MAX) * anterior["itens_portfolio"])
-        completa = arquivos_ok and not queda
+        completa = arquivos_ok and not queda and not erro_etapas
         log.info("Itens do portfólio: %d em %d propostas | sem proposta: %d | completa: %s | carga inicial: %s",
                  len(itens), len({i['id_proposta'] for i in itens}), sem_proposta, completa, carga_inicial)
         cont = Counter(i["produto"] for i in itens)
         log.info("Por produto: %s", dict(cont))
+        props_etapa = Counter(e["etapa"] for e in etapas.values())
+        log.info("Propostas por etapa: %s", dict(sorted(props_etapa.items())))
 
         for i in itens:
             i["visto_em"] = i["coletado_em"] = hoje.isoformat()
@@ -352,7 +497,7 @@ def main() -> int:
             existentes = sb.ids_existentes([i["id"] for i in itens])
             novos = 0 if carga_inicial else sum(1 for i in itens if i["id"] not in existentes)
             sb.upsert("tg_itens", itens)
-            if completa and not carga_inicial:
+            if arquivos_ok and not queda and not carga_inicial:
                 desativados = sb.atualizar("tg_itens",
                                            {"ativo": "eq.true", "visto_em": f"lt.{hoje.isoformat()}", "select": "id"},
                                            {"ativo": False, "saiu_em": hoje.isoformat()})
@@ -360,6 +505,8 @@ def main() -> int:
                 msg = f"arquivos menores que o esperado ({lidos_itens} itens, {lidos_prop} propostas)"
             elif queda:
                 msg = f"queda de itens: {len(itens)} contra {anterior['itens_portfolio']} na última coleta"
+            elif erro_etapas:
+                msg = erro_etapas
             else:
                 msg = "carga inicial" if carga_inicial else ""
             sb.atualizar("coletas", {"id": f"eq.{execucao['id']}"}, {
@@ -369,15 +516,18 @@ def main() -> int:
                 "itens_lidos": lidos_itens, "itens_portfolio": len(itens),
                 "novos": novos, "saiu_do_plano": desativados, "falhas": 0, "mensagem": msg})
 
-        resumo_github(
+        txt = (
             f"## Coleta Transferegov — {hoje:%d/%m/%Y}\n\n"
             f"| Indicador | Valor |\n|---|---|\n"
-            f"| Linhas do plano de aplicação | {lidos_itens:,} |\n| Propostas no arquivo | {lidos_prop:,} |\n"
+            f"| Linhas do plano de aplicação | {lidos_itens:_} |\n| Propostas no arquivo | {lidos_prop:_} |\n"
             f"| Itens do portfólio (desde {ano_min}) | {len(itens)} |\n"
             f"| Propostas com itens do portfólio | {len({i['id_proposta'] for i in itens})} |\n"
             f"| Novos | {novos}{' (carga inicial)' if carga_inicial else ''} |\n"
-            f"| Saíram | {desativados} |\n| Coleta completa | {'sim' if completa else 'não (nada foi desativado)'} |\n"
-            f"| Duração | {(time.time() - inicio) / 60:.0f} min |\n".replace(",", "."))
+            + "".join(f"| Etapa: {ETAPAS[n]} | {sum(1 for e in etapas.values() if e['etapa_ordem'] == n)} propostas |\n"
+                      for n in ETAPAS)
+            + f"| Saíram | {desativados} |\n| Coleta completa | {'sim' if completa else 'não (nada foi desativado)'} |\n"
+            f"| Duração | {(time.time() - inicio) / 60:.0f} min |\n")
+        resumo_github(txt.replace("_", "."))
         return 0 if completa else 1
 
     except Exception as e:

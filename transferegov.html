@@ -130,6 +130,12 @@ footer.base { border-top: 1px solid var(--linha); padding: 12px 24px; font-size:
 .tag.sit-analise { background: var(--fundo-suave); border-color: var(--primaria); color: var(--acento); }
 .tag.sit-Rejeitada { background: #F8ECEB; border-color: #E2B9B5; color: var(--erro); }
 td.peq { font-size: 12px; color: var(--secundaria); }
+.tag.e1, .tag.e2 { background: var(--fundo-suave); border-color: var(--linha); color: var(--titulo); }
+.tag.e3, .tag.e4, .tag.e5 { background: #FBF3E2; border-color: var(--primaria); color: var(--acento); font-weight: 700; }
+.tag.e6, .tag.e7 { background: #F1F1EF; border-color: #DADAD5; color: var(--secundaria); }
+.tag.e8 { background: #F8ECEB; border-color: #E2B9B5; color: var(--erro); }
+.det { font-size: 12px; color: var(--secundaria); margin-top: 3px; line-height: 1.35; }
+.det.urg { color: var(--erro); font-weight: 700; }
 @media (max-width: 760px) { .topo { flex-wrap: wrap; } .topo .esq { flex-wrap: wrap; gap: 10px; } }
 </style>
 </head>
@@ -187,7 +193,7 @@ td.peq { font-size: 12px; color: var(--secundaria); }
       <p class="hint">Clique num número para ver só esses itens. Clique de novo para voltar a todos.</p>
       <div class="novidades">
         <button class="nov" type="button" data-nov="novos"><div class="n" id="nov-novos">—</div><div class="r">novos itens em propostas</div><div class="v" id="nov-novos-v"></div></button>
-        <button class="nov alt" type="button" data-nov="situacao"><div class="n" id="nov-situacao">—</div><div class="r">mudaram de situação</div><div class="v" id="nov-situacao-v">ex.: em análise → aprovada</div></button>
+        <button class="nov alt" type="button" data-nov="etapa"><div class="n" id="nov-etapa">—</div><div class="r">mudaram de etapa</div><div class="v" id="nov-etapa-v">ex.: convênio assinado → compra em andamento</div></button>
         <button class="nov alt" type="button" data-nov="alterados"><div class="n" id="nov-alterados">—</div><div class="r">outros alterados</div><div class="v" id="nov-alterados-v">quantidade, valor ou descrição</div></button>
         <button class="nov sai" type="button" data-nov="sairam"><div class="n" id="nov-sairam">—</div><div class="r">saíram da proposta</div><div class="v" id="nov-sairam-v">item retirado do plano</div></button>
       </div>
@@ -198,8 +204,8 @@ td.peq { font-size: 12px; color: var(--secundaria); }
       <div class="guia">
         <div><b>1. O que é</b>Santas Casas, hospitais beneficentes, fundações, estados e municípios pedem dinheiro à União por propostas no Transferegov. Cada proposta lista os equipamentos que serão comprados.</div>
         <div><b>2. Por que importa</b>Entidade filantrópica compra com o dinheiro do convênio por cotação própria, sem licitação no PNCP. Esta lista mostra a compra antes da cotação.</div>
-        <div><b>3. Situação</b>"Aprovada" = recurso aprovado, compra próxima. "Em análise" = pedido em avaliação no ministério. "Rejeitada ou cancelada" fica fora por padrão.</div>
-        <div><b>4. Filtre e aja</b>Escolha produto, estado ou tipo de entidade. Clicar numa barra, num estado ou numa entidade filtra a página. Use o número da proposta para consultar no Transferegov.</div>
+        <div><b>3. Etapa</b>Mostra onde a proposta está de verdade: análise, convênio, compra, encerrado. Por padrão aparecem só as oportunidades abertas. O melhor momento de abordar é entre "convênio assinado" e "compra em andamento".</div>
+        <div><b>4. Prazo</b>Cada convênio tem data-limite para a entidade comprar e pagar. Prazo perto do fim = entidade com pressa. Os que vencem em até 6 meses aparecem em vermelho na lista.</div>
       </div>
     </section>
 
@@ -207,13 +213,13 @@ td.peq { font-size: 12px; color: var(--secundaria); }
       <h2>Filtros</h2>
       <div class="filtros">
         <label>Novidades
-          <select data-param="novidade"><option value="">Todos os itens atuais</option><option value="novos">Novos na última coleta</option><option value="situacao">Mudaram de situação</option><option value="alterados">Outros alterados</option><option value="sairam">Saíram da proposta</option></select>
+          <select data-param="novidade"><option value="">Todos os itens atuais</option><option value="novos">Novos na última coleta</option><option value="etapa">Mudaram de etapa</option><option value="alterados">Outros alterados</option><option value="sairam">Saíram da proposta</option></select>
         </label>
         <label>Ano da proposta
           <select data-param="ano" id="sel-ano"></select>
         </label>
-        <label>Situação
-          <select data-param="situacao"><option value="">Aprovadas e em análise</option><option>Aprovada</option><option>Em análise</option><option>Rejeitada ou cancelada</option><option value="todas">Todas</option></select>
+        <label>Etapa
+          <select data-param="etapa"><option value="">Oportunidades abertas</option><option value="1">1. Proposta em análise</option><option value="2">2. Aprovada, aguardando convênio</option><option value="3">3. Convênio assinado, compra não iniciada</option><option value="4">4. Compra em andamento</option><option value="5">5. Compra parcial</option><option value="6">6. Compra concluída</option><option value="7">7. Encerrado</option><option value="8">8. Rejeitada, cancelada ou parada</option><option value="prazo">Abertas com prazo em até 6 meses</option><option value="todas">Todas as etapas</option></select>
         </label>
         <label>Produto
           <select data-param="produto"><option value="">Todos</option><option>Raio X</option><option>Tomógrafo</option><option>Ressonância magnética</option><option>Mamógrafo</option><option>Arco cirúrgico</option><option>Acelerador linear</option></select>
@@ -235,14 +241,13 @@ td.peq { font-size: 12px; color: var(--secundaria); }
       <div class="card kpi"><div class="rot">Valor dos itens</div><div class="val" id="k-valor">—</div><div class="exp">Soma do valor total dos itens filtrados</div></div>
       <div class="card kpi"><div class="rot">Entidades</div><div class="val" id="k-entidades">—</div><div class="exp">Proponentes distintos (CNPJ)</div></div>
       <div class="card kpi"><div class="rot">Propostas</div><div class="val" id="k-propostas">—</div><div class="exp">Propostas com itens do portfólio</div></div>
-      <div class="card kpi"><div class="rot">Parte já aprovada</div><div class="val" id="k-aprovada">—</div><div class="exp">Valor em propostas aprovadas ÷ valor total</div></div>
+      <div class="card kpi"><div class="rot">Prazo em até 6 meses</div><div class="val" id="k-prazo">—</div><div class="exp">Propostas com convênio assinado e compra aberta que vencem logo</div></div>
     </section>
 
     <div class="grid2">
       <section class="card">
         <h2>Valor por produto</h2>
-        <p class="hint">Barras divididas pela situação da proposta. Clique numa barra para filtrar o produto.</p>
-        <div class="legenda" id="leg-produto"></div>
+        <p class="hint">Valor dos itens com os filtros atuais. Clique numa barra para filtrar o produto.</p>
         <div class="chart" id="g-produto"></div>
       </section>
       <section class="card">
@@ -254,9 +259,9 @@ td.peq { font-size: 12px; color: var(--secundaria); }
 
     <div class="grid2">
       <section class="card">
-        <h2>Valor por ano da proposta</h2>
-        <p class="hint">Mostra o ritmo de pedidos com nossos equipamentos. Clique numa barra para ver só aquele ano.</p>
-        <div class="chart" id="g-ano"></div>
+        <h2>Em que etapa estão</h2>
+        <p class="hint">Do pedido ao encerramento. As etapas em dourado forte são as melhores para abordar. Clique numa etapa para filtrar.</p>
+        <div class="chart" id="g-etapa"></div>
       </section>
       <section class="card">
         <h2>As 10 entidades com maior valor</h2>
@@ -270,7 +275,7 @@ td.peq { font-size: 12px; color: var(--secundaria); }
       <p class="hint"><span id="tab-info">—</span> Ordenada do maior para o menor valor.</p>
       <div class="tabwrap">
         <table aria-label="Lista de oportunidades no Transferegov">
-          <thead><tr><th>Entidade</th><th>Local</th><th>Produto</th><th>Descrição do item</th><th class="num">Qtd.</th><th class="num">Valor total</th><th>Situação da proposta</th><th>Proposta</th><th>Ministério</th></tr></thead>
+          <thead><tr><th>Entidade</th><th>Local</th><th>Produto</th><th>Descrição do item</th><th class="num">Qtd.</th><th class="num">Valor total</th><th>Etapa e prazo</th><th>Proposta</th><th>Ministério</th></tr></thead>
           <tbody id="tab-corpo"></tbody>
         </table>
       </div>
@@ -287,10 +292,16 @@ td.peq { font-size: 12px; color: var(--secundaria); }
           <dd>Plataforma do governo federal onde estados, municípios e entidades sem fins lucrativos cadastram propostas para receber recursos da União (convênios, contratos de repasse, termos de fomento). Os dados abertos são atualizados diariamente.</dd>
           <dt>Proposta e plano de aplicação</dt>
           <dd>A proposta é o pedido de recurso. O plano de aplicação detalha os itens que serão comprados, com quantidade e valor. Cada linha da lista é um item desse plano.</dd>
-          <dt>Situação</dt>
-          <dd>"Aprovada" reúne as propostas com plano de trabalho aprovado. "Em análise" reúne as cadastradas, enviadas, em análise ou em complementação, inclusive "proposta aprovada e plano de trabalho em análise". "Rejeitada ou cancelada" reúne rejeitadas, canceladas e com impedimento técnico.</dd>
+          <dt>Etapas</dt>
+          <dd>Calculadas cruzando a proposta com os arquivos de convênios, compras (cotações e licitações) e contratos do Transferegov.
+          1. Proposta em análise: ainda não aprovada. 2. Aprovada, aguardando convênio: aprovada, convênio não assinado. 3. Convênio assinado, compra não iniciada: a entidade tem o convênio e ainda não registrou cotação ou licitação. 4. Compra em andamento: há cotação ou licitação em elaboração. 5. Compra parcial: as compras concluídas somam menos de 70% do valor do convênio, então pode haver itens pendentes. 6. Compra concluída: as compras somam o valor do convênio; o fornecedor aparece quando há contrato registrado. 7. Encerrado: em prestação de contas ou com prazo vencido. 8. Rejeitada, cancelada ou parada: inclui propostas sem convênio há mais de 2 anos.
+          "Oportunidades abertas" = etapas 1 a 5.</dd>
+          <dt>Prazo do convênio</dt>
+          <dd>Data até a qual a entidade pode executar o convênio (comprar e pagar). Pode ser prorrogada; a lista mostra quantas prorrogações já houve. "Recurso liberado" é o valor já depositado pelo governo na conta do convênio.</dd>
+          <dt>Atenção</dt>
+          <dd>Um convênio costuma comprar vários itens. A etapa vale para a proposta inteira: "compra parcial" ou "concluída" não garante que o nosso equipamento foi o item comprado. Confira com a entidade.</dd>
           <dt>Novidades</dt>
-          <dd>A coleta roda toda segunda-feira. "Novo" = item que apareceu pela primeira vez; "mudou de situação" = a proposta mudou de situação (ex.: em análise → aprovada); "outros alterados" = quantidade, valor ou descrição mudou; "saiu da proposta" = o item não está mais no plano de aplicação. Na primeira carga, os itens antigos entraram com a data da proposta e não contam como novos.</dd>
+          <dd>A coleta roda toda segunda-feira. "Novo" = item que apareceu pela primeira vez; "mudou de etapa" = a proposta avançou ou recuou de etapa (ex.: convênio assinado → compra em andamento); "outros alterados" = quantidade, valor ou descrição mudou; "saiu da proposta" = o item não está mais no plano de aplicação. Na primeira carga, os itens antigos entraram com a data da proposta e não contam como novos.</dd>
           <dt>Valores</dt>
           <dd>Valor do item informado no plano de aplicação. É o valor estimado pela entidade, não o preço contratado. A aprovação não garante que a compra já foi feita.</dd>
           <dt>Como os itens foram selecionados</dt>
@@ -339,7 +350,13 @@ td.peq { font-size: 12px; color: var(--secundaria); }
   const css = getComputedStyle(document.documentElement);
   const COR1 = css.getPropertyValue('--primaria').trim() || '#C09A47';
   const COR2 = css.getPropertyValue('--serie2').trim() || '#555555';
-  const GRUPOS = [['Aprovada', COR1], ['Em análise', COR2], ['Rejeitada ou cancelada', '#C9C2B2']];
+  const ETAPAS = ['', 'Proposta em análise', 'Aprovada, aguardando convênio', 'Convênio assinado, compra não iniciada', 'Compra em andamento', 'Compra parcial (pode haver itens pendentes)', 'Compra concluída', 'Encerrado', 'Rejeitada, cancelada ou parada'];
+  const HOJE = new Date().toISOString().slice(0, 10);
+  const EM6M = new Date(Date.now() + 182 * 864e5).toISOString().slice(0, 10);
+  const ordem = (r) => r.etapa_ordem != null ? +r.etapa_ordem : (r.situacao_grupo === 'Rejeitada ou cancelada' ? 8 : r.situacao_grupo === 'Aprovada' ? 2 : 1);
+  const aberta = (r) => ordem(r) <= 5;
+  const prazoCurto = (r) => ordem(r) >= 3 && ordem(r) <= 5 && r.fim_vigencia_convenio && r.fim_vigencia_convenio >= HOJE && r.fim_vigencia_convenio <= EM6M;
+  const dias = (s) => Math.round((new Date(s + 'T12:00:00') - new Date(HOJE + 'T12:00:00')) / 864e5);
   const ANO_ATUAL = new Date().getFullYear();
 
   // ---------- Supabase ----------
@@ -351,7 +368,7 @@ td.peq { font-size: 12px; color: var(--secundaria); }
   const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 
   // ---------- Estado ----------
-  const DEF = { novidade: '', ano: 'recentes', situacao: '', produto: '', tipo: '', uf: '', busca: '' };
+  const DEF = { novidade: '', ano: 'todos', etapa: '', produto: '', tipo: '', uf: '', busca: '' };
   let P = { ...DEF };
   let DADOS = [];
   let limite = 100;
@@ -429,11 +446,11 @@ td.peq { font-size: 12px; color: var(--secundaria); }
   }
 
   // ---------- Filtros ----------
-  const mudouSituacao = (r) => r.alterado_em === ULT && r.primeira_vez !== ULT && r.situacao_anterior && r.situacao_anterior !== r.situacao;
+  const mudouEtapa = (r) => r.alterado_em === ULT && r.primeira_vez !== ULT && r.etapa_anterior && r.etapa_anterior !== r.etapa;
   const NOV = {
     novos: (r) => r.ativo !== false && r.primeira_vez === ULT,
-    situacao: (r) => r.ativo !== false && mudouSituacao(r),
-    alterados: (r) => r.ativo !== false && r.alterado_em === ULT && r.primeira_vez !== ULT && !mudouSituacao(r),
+    etapa: (r) => r.ativo !== false && mudouEtapa(r),
+    alterados: (r) => r.ativo !== false && r.alterado_em === ULT && r.primeira_vez !== ULT && !mudouEtapa(r),
     sairam: (r) => r.ativo === false && r.saiu_em === ULT
   };
   function aplica(rows, pular) {
@@ -441,7 +458,7 @@ td.peq { font-size: 12px; color: var(--secundaria); }
     return rows.filter((r) =>
       (P.novidade ? NOV[P.novidade](r) : r.ativo !== false) &&
       (pular === 'ano' || P.ano === 'todos' || (P.ano === 'recentes' ? +r.ano >= ANO_ATUAL - 1 : r.ano === P.ano)) &&
-      (P.situacao === 'todas' || (P.situacao ? r.situacao_grupo === P.situacao : r.situacao_grupo !== 'Rejeitada ou cancelada')) &&
+      (pular === 'etapa' || P.etapa === 'todas' || (P.etapa === 'prazo' ? prazoCurto(r) : P.etapa ? ordem(r) === +P.etapa : aberta(r))) &&
       (pular === 'produto' || !P.produto || r.produto === P.produto) &&
       (!P.tipo || r.tipo_entidade === P.tipo) &&
       (pular === 'uf' || !P.uf || r.uf === P.uf) &&
@@ -475,13 +492,13 @@ td.peq { font-size: 12px; color: var(--secundaria); }
   document.querySelectorAll('.nov').forEach((b) => b.addEventListener('click', () => {
     const v = b.dataset.nov;
     if (P.novidade === v) setP({ ...DEF });
-    else setP({ ...DEF, novidade: v, ano: 'todos', situacao: 'todas' });
+    else setP({ ...DEF, novidade: v, etapa: 'todas' });
   }));
   $('#limpar').addEventListener('click', () => { P = { ...DEF }; setP({}); });
   $('#mais').addEventListener('click', () => { limite += 100; desenharTabela(aplica(DADOS).sort((a, b) => b.valor_total - a.valor_total)); });
   $('#exportar').addEventListener('click', () => {
     const rows = aplica(DADOS).sort((a, b) => b.valor_total - a.valor_total);
-    const cols = ['ano', 'nr_proposta', 'data_proposta', 'situacao', 'situacao_grupo', 'produto', 'segmento', 'proponente', 'cnpj', 'tipo_entidade', 'uf', 'municipio', 'descricao', 'quantidade', 'valor_unitario', 'valor_total', 'valor_global', 'orgao_superior', 'modalidade', 'objeto', 'fim_vigencia'];
+    const cols = ['ano', 'nr_proposta', 'data_proposta', 'etapa', 'situacao', 'nr_convenio', 'situacao_convenio', 'data_assinatura', 'fim_vigencia_convenio', 'qtd_prorrogacoes', 'valor_convenio', 'valor_desembolsado', 'compras_resumo', 'fornecedores', 'produto', 'segmento', 'proponente', 'cnpj', 'tipo_entidade', 'uf', 'municipio', 'descricao', 'quantidade', 'valor_unitario', 'valor_total', 'valor_global', 'orgao_superior', 'modalidade', 'objeto', 'fim_vigencia'];
     const esc = (v) => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const csv = '\ufeff' + cols.join(';') + '\n' + rows.map((r) => cols.map((c) => esc(typeof r[c] === 'number' ? String(r[c]).replace('.', ',') : r[c])).join(';')).join('\n');
     const a = document.createElement('a');
@@ -526,40 +543,35 @@ td.peq { font-size: 12px; color: var(--secundaria); }
     desenharNovidades();
     const filtrado = aplica(DADOS).sort((a, b) => b.valor_total - a.valor_total);
     const valor = d3.sum(filtrado, (r) => r.valor_total);
-    const aprov = d3.sum(filtrado.filter((r) => r.situacao_grupo === 'Aprovada'), (r) => r.valor_total);
+    const abertoV = d3.sum(filtrado.filter((r) => ordem(r) >= 3 && ordem(r) <= 5), (r) => r.valor_total);
+    const prazoN = new Set(filtrado.filter(prazoCurto).map((r) => r.id_proposta)).size;
     const entidades = new Set(filtrado.map((r) => r.cnpj || r.proponente)).size;
     const propostas = new Set(filtrado.map((r) => r.id_proposta)).size;
     const porProd = d3.rollups(filtrado, (v) => d3.sum(v, (r) => r.valor_total), (r) => r.produto).sort((a, b) => b[1] - a[1]);
     $('#k-valor').textContent = brl(valor);
     $('#k-entidades').textContent = fmtInt.format(entidades);
     $('#k-propostas').textContent = fmtInt.format(propostas);
-    $('#k-aprovada').textContent = valor ? fmtPct.format(aprov / valor) : '—';
+    $('#k-prazo').textContent = fmtInt.format(prazoN);
     const lead = $('#resumo'); lead.replaceChildren();
     const add = (txt, forte) => { const n = forte ? document.createElement('b') : document.createTextNode(txt); if (forte) n.textContent = txt; lead.appendChild(n); };
     if (!filtrado.length) add('Nenhum item com os filtros atuais.');
     else {
       add('Com os filtros atuais, '); add(fmtInt.format(entidades), true); add(entidades === 1 ? ' entidade pediu ' : ' entidades pediram '); add(brl(valor), true);
       add(' para comprar '); add(fmtInt.format(filtrado.length), true); add(filtrado.length === 1 ? ' item' : ' itens'); add(' do nosso portfólio, em '); add(fmtInt.format(propostas), true);
-      add(propostas === 1 ? ' proposta. ' : ' propostas. '); add(fmtPct.format(valor ? aprov / valor : 0), true); add(' do valor já está em propostas aprovadas. O produto com maior valor é ');
+      add(propostas === 1 ? ' proposta. ' : ' propostas. '); add(brl(abertoV), true); add(' estão com convênio assinado e compra ainda aberta. O produto com maior valor é ');
       add(porProd[0][0], true); add('.');
     }
-    desenharProduto(); desenharMapa(); desenharAno(); desenharEntidades(filtrado); desenharTabela(filtrado);
+    desenharProduto(); desenharMapa(); desenharEtapa(); desenharEntidades(filtrado); desenharTabela(filtrado);
   }
 
   function desenharProduto() {
     const el = $('#g-produto');
-    const grupos = GRUPOS.filter(([g]) => P.situacao === 'todas' || (P.situacao ? P.situacao === g : g !== 'Rejeitada ou cancelada'));
-    const leg = $('#leg-produto'); leg.replaceChildren();
-    grupos.forEach(([g, c]) => { const s = document.createElement('span'); const i = document.createElement('i'); i.style.background = c; s.append(i, g); leg.appendChild(s); });
-    const rows = d3.rollups(aplica(DADOS, 'produto'), (v) => {
-      const o = { itens: v.length, valor: d3.sum(v, (r) => r.valor_total) };
-      grupos.forEach(([g]) => { o[g] = d3.sum(v.filter((r) => r.situacao_grupo === g), (r) => r.valor_total); });
-      return o;
-    }, (r) => r.produto).map(([produto, o]) => ({ produto, ...o })).sort((a, b) => b.valor - a.valor);
+    const rows = d3.rollups(aplica(DADOS, 'produto'), (v) => ({ itens: v.length, valor: d3.sum(v, (r) => r.valor_total), prop: new Set(v.map((r) => r.id_proposta)).size }), (r) => r.produto)
+      .map(([produto, o]) => ({ produto, ...o })).sort((a, b) => b.valor - a.valor);
     if (!rows.length) return vazio(el);
     el.replaceChildren();
     const sel = P.produto, W = el.clientWidth || 360, bh = 30, gap = 12;
-    const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', 'Valor por produto, dividido pela situação da proposta');
+    const svg = d3.select(el).append('svg').attr('role', 'img').attr('aria-label', 'Valor por produto');
     const lw = d3.max(rows, (r) => { const t = svg.append('text').text(r.produto); const w = t.node().getComputedTextLength(); t.remove(); return w; }) + 10;
     svg.attr('height', rows.length * (bh + gap));
     const x = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.valor) || 1]).range([0, Math.max(40, W - lw - 75)]);
@@ -567,13 +579,10 @@ td.peq { font-size: 12px; color: var(--secundaria); }
     const g = svg.selectAll('g.row').data(rows).join('g').attr('class', 'row clic').attr('transform', (r, i) => `translate(0,${i * (bh + gap)})`)
       .style('opacity', (r) => (sel && r.produto !== sel ? 0.35 : 1))
       .on('click', (ev, r) => setP({ produto: sel === r.produto ? '' : r.produto }))
-      .on('mousemove', (ev, r) => tp.show(ev, `${r.produto}: ${brlFull(r.valor)}`, grupos.map(([gr]) => `${gr} ${brl(r[gr])}`).join(' · ') + ` · ${fmtInt.format(r.itens)} itens`))
+      .on('mousemove', (ev, r) => tp.show(ev, `${r.produto}: ${brlFull(r.valor)}`, `${fmtInt.format(r.itens)} itens · ${fmtInt.format(r.prop)} propostas`))
       .on('mouseleave', () => tp.hide());
     g.append('text').attr('class', 'lbl').attr('y', bh / 2).attr('dy', '0.35em').text((r) => r.produto);
-    g.each(function (r) {
-      let acc = 0; const gg = d3.select(this);
-      grupos.forEach(([gr, cor]) => { gg.append('rect').attr('x', lw + x(acc)).attr('height', bh).attr('rx', 3).attr('width', x(r[gr])).attr('fill', cor); acc += r[gr]; });
-    });
+    g.append('rect').attr('x', lw).attr('height', bh).attr('rx', 3).attr('width', (r) => Math.max(1, x(r.valor))).attr('fill', COR1);
     g.append('text').attr('x', (r) => lw + x(r.valor) + 6).attr('y', bh / 2).attr('dy', '0.35em').text((r) => brl(r.valor));
   }
 
@@ -602,27 +611,27 @@ td.peq { font-size: 12px; color: var(--secundaria); }
     if (s >= 44) g.append('text').attr('x', s / 2).attr('y', s / 2 + 11).attr('text-anchor', 'middle').style('font-size', '10px').text((u) => (by.has(u) ? brl(by.get(u).valor).replace('R$ ', '') : ''));
   }
 
-  function desenharAno() {
-    const el = $('#g-ano');
-    const rows = d3.rollups(aplica(DADOS, 'ano').filter((r) => r.ano), (v) => ({ valor: d3.sum(v, (r) => r.valor_total), itens: v.length, prop: new Set(v.map((r) => r.id_proposta)).size }), (r) => r.ano)
-      .map(([ano, o]) => ({ ano, ...o })).sort((a, b) => d3.ascending(a.ano, b.ano));
-    if (!rows.length) return vazio(el);
+  function desenharEtapa() {
+    const el = $('#g-etapa');
+    const base = aplica(DADOS, 'etapa');
+    if (!base.length) return vazio(el);
+    const by = d3.rollup(base, (v) => ({ valor: d3.sum(v, (r) => r.valor_total), prop: new Set(v.map((r) => r.id_proposta)).size }), ordem);
+    const rows = d3.range(1, 9).map((n) => ({ n, nome: ETAPAS[n], ...(by.get(n) || { valor: 0, prop: 0 }) }));
     el.replaceChildren();
-    const W = el.clientWidth || 360, H = 240, m = { t: 10, r: 8, b: 28, l: 56 };
-    const anos = rows.map((r) => r.ano);
-    const x = d3.scaleBand().domain(anos).range([m.l, W - m.r]).padding(0.2);
-    const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.valor) || 1]).nice().range([H - m.b, m.t]);
-    const svg = d3.select(el).append('svg').attr('height', H).attr('role', 'img').attr('aria-label', 'Valor dos itens por ano da proposta');
-    svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickFormat((v) => brl(v).replace('R$ ', ''))).call((g) => g.select('.domain').remove());
-    const passo = Math.ceil(anos.length / Math.max(1, Math.floor((W - m.l) / 38)));
-    svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickValues(anos.filter((v, i) => i % passo === 0)));
+    const W = el.clientWidth || 360, bh = 14, gap = 22;
+    const svg = d3.select(el).append('svg').attr('height', rows.length * (bh + gap)).attr('role', 'img').attr('aria-label', 'Valor e propostas por etapa');
+    const x = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.valor) || 1]).range([0, Math.max(40, W - 150)]);
     const tp = tip(el);
-    const emUso = (a) => P.ano === a || (P.ano === 'recentes' && +a >= ANO_ATUAL - 1) || P.ano === 'todos';
-    svg.selectAll('rect.b').data(rows).join('rect').attr('class', 'b clic').attr('x', (r) => x(r.ano)).attr('width', x.bandwidth()).attr('y', (r) => y(r.valor)).attr('height', (r) => y(0) - y(r.valor)).attr('rx', 2)
-      .attr('fill', COR1).attr('fill-opacity', (r) => (emUso(r.ano) ? 1 : 0.35))
-      .on('click', (ev, r) => setP({ ano: P.ano === r.ano ? DEF.ano : r.ano }))
-      .on('mousemove', (ev, r) => tp.show(ev, `${r.ano}: ${brlFull(r.valor)}`, `${fmtInt.format(r.itens)} itens · ${fmtInt.format(r.prop)} propostas`))
+    const ativa = (n) => P.etapa === 'todas' || (P.etapa === '' ? n <= 5 : P.etapa === 'prazo' ? n >= 3 && n <= 5 : +P.etapa === n);
+    const cor = (n) => (n >= 3 && n <= 5 ? COR1 : n <= 2 ? '#D9C18C' : n === 8 ? '#E2B9B5' : '#CFCBC2');
+    const g = svg.selectAll('g.e').data(rows).join('g').attr('class', 'e clic').attr('transform', (r, i) => `translate(0,${i * (bh + gap)})`)
+      .style('opacity', (r) => (ativa(r.n) ? 1 : 0.4))
+      .on('click', (ev, r) => setP({ etapa: P.etapa === String(r.n) ? '' : String(r.n) }))
+      .on('mousemove', (ev, r) => tp.show(ev, `${r.n}. ${r.nome}`, `${brlFull(r.valor)} · ${fmtInt.format(r.prop)} propostas`))
       .on('mouseleave', () => tp.hide());
+    g.append('text').attr('class', 'lbl').attr('dy', '0.9em').text((r) => `${r.n}. ${r.nome}`);
+    g.append('rect').attr('y', 16).attr('height', bh - 2).attr('rx', 2).attr('width', (r) => Math.max(1, x(r.valor))).attr('fill', (r) => cor(r.n));
+    g.append('text').attr('x', (r) => x(r.valor) + 6).attr('y', 16 + (bh - 2) / 2).attr('dy', '0.35em').text((r) => `${brl(r.valor)} · ${fmtInt.format(r.prop)} prop.`);
   }
 
   function desenharEntidades(filtrado) {
@@ -657,7 +666,7 @@ td.peq { font-size: 12px; color: var(--secundaria); }
       const cell = (txt, cls) => { const td = tr.insertCell(); if (cls) td.className = cls; td.textContent = txt; return td; };
       const te = cell(r.proponente || '—');
       if (NOV.novos(r)) tag(te, 'novo', 'novo');
-      else if (NOV.situacao(r)) tag(te, 'mudou de situação');
+      else if (NOV.etapa(r)) tag(te, 'mudou de etapa');
       else if (NOV.alterados(r)) tag(te, 'alterado');
       if (r.ativo === false) tag(te, 'saiu da proposta');
       const sub = document.createElement('div'); sub.className = 'hint'; sub.style.margin = '2px 0 0'; sub.textContent = r.tipo_entidade || ''; te.appendChild(sub);
@@ -667,10 +676,17 @@ td.peq { font-size: 12px; color: var(--secundaria); }
       cell(r.quantidade ? fmtInt.format(r.quantidade) : '—', 'num');
       cell(brlFull(r.valor_total), 'num');
       const ts = tr.insertCell(); const sp = document.createElement('span');
-      sp.className = 'tag ' + (r.situacao_grupo === 'Aprovada' ? 'sit-Aprovada' : r.situacao_grupo === 'Em análise' ? 'sit-analise' : 'sit-Rejeitada');
-      sp.textContent = sitCurta(r.situacao); ts.appendChild(sp);
-      if (NOV.situacao(r)) { const d = document.createElement('div'); d.className = 'hint'; d.style.margin = '3px 0 0'; d.textContent = 'antes: ' + sitCurta(r.situacao_anterior); ts.appendChild(d); }
-      const tp = cell(r.nr_proposta || '—'); const d2 = document.createElement('div'); d2.className = 'hint'; d2.style.margin = '2px 0 0'; d2.textContent = fdata(r.data_proposta); tp.appendChild(d2);
+      sp.className = 'tag e' + ordem(r); sp.textContent = r.etapa || ETAPAS[ordem(r)]; ts.appendChild(sp);
+      const det = (txt, urg) => { const d = document.createElement('div'); d.className = 'det' + (urg ? ' urg' : ''); d.textContent = txt; ts.appendChild(d); };
+      if (NOV.etapa(r)) det('antes: ' + r.etapa_anterior);
+      if (r.fim_vigencia_convenio && ordem(r) <= 5) {
+        const n = dias(r.fim_vigencia_convenio);
+        det(`prazo do convênio: ${fdata(r.fim_vigencia_convenio)}` + (n >= 0 ? ` (${fmtInt.format(n)} dias)` : ' (vencido)') + (r.qtd_prorrogacoes ? ` · ${r.qtd_prorrogacoes} prorrog.` : ''), prazoCurto(r));
+      }
+      if (num(r.valor_desembolsado) > 0 && ordem(r) <= 6) det('recurso liberado: ' + brl(num(r.valor_desembolsado)));
+      if (r.compras_resumo && ordem(r) >= 4 && ordem(r) <= 6) det(r.compras_resumo.length > 90 ? r.compras_resumo.slice(0, 89) + '…' : r.compras_resumo);
+      if (r.fornecedores) det('fornecedor: ' + r.fornecedores);
+      const tp = cell(r.nr_proposta || '—'); const d2 = document.createElement('div'); d2.className = 'hint'; d2.style.margin = '2px 0 0'; d2.textContent = fdata(r.data_proposta) + (r.nr_convenio ? ' · convênio ' + r.nr_convenio : ''); tp.appendChild(d2);
       cell(titulo(r.orgao_superior), 'peq');
     }
   }

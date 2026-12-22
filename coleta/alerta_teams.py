@@ -45,7 +45,9 @@ PAINEL = os.environ.get("PAINEL_URL") or "https://vmi-paineis.github.io/painel-p
 URGENTE = float(os.environ.get("ALERTA_VALOR_URGENTE") or 1_000_000)
 CAMPOS = "id,ano,produto,natureza,segmento,orgao,uf,municipio,descricao,quantidade,valor_total,data_desejada,link"
 CAMPOS_TG = ("id,ano,nr_proposta,produto,segmento,proponente,tipo_entidade,uf,municipio,descricao,"
-             "quantidade,valor_total,situacao,situacao_grupo,situacao_anterior,orgao_superior")
+             "quantidade,valor_total,situacao,situacao_grupo,situacao_anterior,orgao_superior,"
+             "etapa,etapa_ordem,etapa_anterior,fim_vigencia_convenio,fornecedores")
+PRAZO_DIAS = int(os.environ.get("ALERTA_PRAZO_DIAS") or 120)   # convênios que vencem em até N dias
 MAX_LINHAS = 12  # por seção, para o cartão não ficar enorme
 
 
@@ -144,7 +146,7 @@ def _sit_curta(s: str | None) -> str:
     return s or "—"
 
 
-def linha_tg(r: dict, mudanca: bool = False) -> str:
+def linha_tg(r: dict, modo: str = "") -> str:
     local = r.get("uf") or "—"
     if r.get("municipio"):
         local = f"{str(r['municipio']).title()}/{local}"
@@ -152,19 +154,25 @@ def linha_tg(r: dict, mudanca: bool = False) -> str:
     if len(desc) > 80:
         desc = desc[:79] + "…"
     vet = " (veterinário)" if r.get("segmento") == "Veterinário" else ""
-    sit = (f"{_sit_curta(r.get('situacao_anterior'))} → **{_sit_curta(r.get('situacao'))}**" if mudanca
-           else _sit_curta(r.get("situacao")))
+    if modo == "etapa":
+        sit = f"{r.get('etapa_anterior')} → **{r.get('etapa')}**"
+    else:
+        sit = r.get("etapa") or _sit_curta(r.get("situacao"))
+    if r.get("fim_vigencia_convenio") and (r.get("etapa_ordem") or 9) <= 5:
+        sit += f" · prazo do convênio {data_br(r['fim_vigencia_convenio'])}"
+    if modo == "etapa" and r.get("fornecedores"):
+        sit += f" · fornecedor: {r['fornecedores']}"
     return (f"**{brl(r.get('valor_total'))}** · {r.get('produto')}{vet} · {r.get('proponente')} ({local})"
             f"  \n{desc} · proposta {r.get('nr_proposta') or '—'} · {sit}")
 
 
-def secao_tg_lista(titulo: str, rows: list[dict], mudanca: bool = False) -> list[dict]:
+def secao_tg_lista(titulo: str, rows: list[dict], modo: str = "", ordem=None) -> list[dict]:
     if not rows:
         return []
-    rows = sorted(rows, key=lambda r: float(r.get("valor_total") or 0), reverse=True)
+    rows = sorted(rows, key=ordem or (lambda r: -float(r.get("valor_total") or 0)))
     blocos = [texto(f"{titulo} ({len(rows)})", weight="Bolder", size="Medium", spacing="Medium")]
     for r in rows[:MAX_LINHAS]:
-        blocos.append(texto("• " + linha_tg(r, mudanca), spacing="Small"))
+        blocos.append(texto("• " + linha_tg(r, modo), spacing="Small"))
     if len(rows) > MAX_LINHAS:
         blocos.append(texto(f"… e mais {len(rows) - MAX_LINHAS} no painel.", isSubtle=True, spacing="Small"))
     return blocos
@@ -186,7 +194,7 @@ def montar_tg(sb: "Supa") -> tuple[list[dict], list[dict]]:
         print("Transferegov: última coleta tem mais de 12 h. Seção omitida.")
         return [], []
     acoes = [{"type": "Action.OpenUrl", "title": "Ver Transferegov",
-              "url": PAINEL + "transferegov.html#novidade=novos&ano=todos&situacao=todas"}]
+              "url": PAINEL + "transferegov.html#novidade=novos&etapa=todas"}]
     cab = [texto("Transferegov — propostas de convênio (filantrópicas, estados e municípios)",
                  weight="Bolder", size="Medium", spacing="ExtraLarge", separator=True)]
     if (ult.get("mensagem") or "") == "carga inicial":
@@ -200,22 +208,31 @@ def montar_tg(sb: "Supa") -> tuple[list[dict], list[dict]]:
     novos = sb.get("tg_itens", {"select": CAMPOS_TG, "primeira_vez": f"eq.{d}", "ativo": "is.true"})
     mudou = sb.get("tg_itens", {"select": CAMPOS_TG, "alterado_em": f"eq.{d}",
                                 "primeira_vez": f"neq.{d}", "ativo": "is.true"})
-    sit = [r for r in mudou if r.get("situacao_anterior") and r.get("situacao_anterior") != r.get("situacao")]
-    outros = [r for r in mudou if r not in sit]
+    aberta = lambda r: r.get("etapa_ordem") is None or r["etapa_ordem"] <= 5
+    sit = [r for r in mudou if r.get("etapa_anterior") and r.get("etapa_anterior") != r.get("etapa")]
+    outros = [r for r in mudou if r not in sit and aberta(r)]
+    novos = [r for r in novos if aberta(r)]
+    limite = (dt.date.fromisoformat(d) + dt.timedelta(days=PRAZO_DIAS)).isoformat()
+    prazo = sb.get("tg_itens", {"select": CAMPOS_TG, "ativo": "is.true", "etapa_ordem": "in.(3,4,5)",
+                                "fim_vigencia_convenio": f"gte.{d}", "and": f"(fim_vigencia_convenio.lte.{limite})"})
     soma = lambda rows: sum(float(r.get("valor_total") or 0) for r in rows)
     qtd = lambda rows: f"{len(rows)} {'item' if len(rows) == 1 else 'itens'}"
-    print(f"Transferegov {d}: {len(novos)} novos, {len(sit)} mudaram de situação, {len(outros)} outros alterados.")
+    print(f"Transferegov {d}: {len(novos)} novos, {len(sit)} mudaram de etapa, {len(outros)} outros alterados, "
+          f"{len(prazo)} com prazo em até {PRAZO_DIAS} dias.")
     corpo = cab + [{"type": "FactSet", "facts": [
         {"title": "Novos", "value": f"{qtd(novos)} · {brl(soma(novos))}"},
-        {"title": "Mudaram de situação", "value": f"{qtd(sit)} · {brl(soma(sit))}"},
+        {"title": "Mudaram de etapa", "value": f"{qtd(sit)} · {brl(soma(sit))}"},
         {"title": "Outros alterados", "value": f"{qtd(outros)} · {brl(soma(outros))}"},
+        {"title": f"Prazo do convênio em até {PRAZO_DIAS} dias", "value": f"{qtd(prazo)} · {brl(soma(prazo))}"},
     ]}]
     if ult.get("status") == "parcial":
         corpo.append(texto(f"⚠️ Coleta parcial: {ult.get('mensagem') or ''}.", color="Warning"))
     if not (novos or sit or outros):
         corpo.append(texto("Nenhuma mudança nas propostas do portfólio desde a coleta anterior."))
     corpo += secao_tg_lista("🆕 Novos itens em propostas", novos)
-    corpo += secao_tg_lista("🔄 Mudaram de situação", sit, mudanca=True)
+    corpo += secao_tg_lista("🔄 Mudaram de etapa", sit, modo="etapa")
+    corpo += secao_tg_lista(f"⏳ Prazo do convênio acabando (até {PRAZO_DIAS} dias, compra ainda aberta)", prazo,
+                            ordem=lambda r: r.get("fim_vigencia_convenio") or "9999")
     corpo += secao_tg_lista("✏️ Outros alterados", outros)
     return corpo, acoes
 
