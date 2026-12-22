@@ -17,11 +17,14 @@ são feitas por cotação própria e quase nunca aparecem no PNCP.
 2. Seleciona os itens do portfólio VMI Médica (bens: raio X, tomógrafo, ressonância,
    mamógrafo, arco cirúrgico, acelerador linear; uso médico e veterinário).
 3. Junta com a proposta (entidade, CNPJ, UF, município, situação, ministério, valores).
-3b. Descobre a etapa real de cada proposta cruzando com os arquivos de convênios,
-   compras (cotações/licitações) e contratos: em análise, aguardando convênio,
-   convênio assinado sem compra, compra em andamento, compra parcial, concluída,
-   encerrado ou parada. Guarda o prazo do convênio (fim da vigência), o valor já
-   liberado e os fornecedores contratados.
+3b. Descobre a etapa real de CADA ITEM cruzando com os arquivos de convênios, compras
+   (cotações/licitações), itens das compras e contratos: em análise, aguardando
+   convênio, convênio assinado e item ainda não cotado, cotação em andamento, cotação
+   sem vencedor, comprado (com fornecedor e preço), encerrado, aprovada com recurso
+   não liberado, rejeitada ou cancelada. Guarda o prazo do convênio e o valor liberado.
+3c. Liga propostas rejeitadas ou sem recurso ao reenvio da mesma entidade para o
+   mesmo produto, e descarta itens de projetos de outros setores (ex.: tomógrafo de
+   árvores em projeto florestal).
 4. Grava na tabela `tg_itens` do Supabase (upsert por `id`), com a mesma lógica do PCA:
    novo -> primeira_vez = hoje; mudou -> o gatilho marca alterado_em (e guarda a
    situação anterior); sumiu do arquivo -> ativo = false e saiu_em = hoje (só se a
@@ -67,18 +70,20 @@ ARQ_PROPOSTAS = "siconv_proposta.zip"
 ARQ_CONVENIOS = "siconv_convenio.zip"        # ~19 MB
 ARQ_COMPRAS = "siconv_licitacao.zip"          # ~28 MB (cotações e licitações)
 ARQ_CONTRATOS = "siconv_contrato.zip"         # ~77 MB
-PARADA_ANOS = 2      # proposta sem convênio há mais de 2 anos = parada
-PARCIAL = 0.7        # compras concluídas < 70% do valor do convênio = compra parcial
+ARQ_ITENS_COMPRA = "siconv_itens_licitacao.zip"  # ~238 MB (itens de cada compra, com vencedor e preço)
+PARADA_ANOS = 2      # sem prazo informado: proposta sem convênio há mais de 2 anos = parada
+REENVIO_MESES = 18   # reenvio = mesma entidade, mesmo produto, proposta posterior em até 18 meses
 
 ETAPAS = {
     1: "Proposta em análise",
     2: "Aprovada, aguardando convênio",
-    3: "Convênio assinado, compra não iniciada",
-    4: "Compra em andamento",
-    5: "Compra parcial (pode haver itens pendentes)",
-    6: "Compra concluída",
+    3: "Convênio assinado, item ainda não cotado",
+    4: "Cotação em andamento",
+    5: "Cotação sem vencedor (item segue aberto)",
+    6: "Comprado",
     7: "Encerrado",
-    8: "Rejeitada, cancelada ou parada",
+    8: "Aprovada, recurso não liberado",
+    9: "Rejeitada ou cancelada",
 }
 MIN_LINHAS_ITENS = 1_000_000      # o arquivo tem ~4,9 milhões; menos que isso = arquivo incompleto
 MIN_LINHAS_PROPOSTAS = 500_000    # ~1,2 milhão
@@ -103,7 +108,7 @@ EXCLUIR = re.compile(
     # odontológico, segurança e outros escopos
     r"odont|dentar|dental|periapical|panoram|intra ?-?oral|cefalometr|bagagem|esteira|inspecao|"
     r"seguranca|detector de metal|scanner corporal|body ?scan|explosiv|industrial|geofis|\bsolo\b|"
-    r"concreto|madeira|arvore|levantamento|coerencia optica|\boct\b|"
+    r"concreto|madeira|arvore|levantamento|coerencia optica|\boct\b|impulso|"
     # acessórios, consumíveis e equipamentos que só citam o produto
     r"avental|aventais|protetor|colete|negatosc|filme|biombo|oculos|luva|ecran|chassi|cassete|"
     r"processadora|dosimetr|visor|vidro|placa de chumbo|saiote|bobina|mesa de exame|cadeira|"
@@ -112,6 +117,10 @@ EXCLUIR = re.compile(
     # serviços
     r"manutenc|locacao|servico|curso|capacita")
 VETERINARIO = re.compile(r"veterinar")
+# Projetos de outros setores: se algum item ou o objeto da proposta tiver estes termos,
+# os "tomógrafos"/"raios X" dela não são equipamento médico (salvo uso veterinário).
+CONTEXTO_FORA = re.compile(r"[aá]rvore|florest|viveiro|mudas|destoca|tocos|arboriza|plantio|lavoura|"
+                           r"silvicult|geof[ií]sic|minera[cç][aã]o|sondagem", re.I)
 
 
 def classificar(descricao: str, extra: str = "") -> tuple[str, str] | None:
@@ -208,8 +217,8 @@ def linhas_csv(caminho_zip: str):
     return cab, leitor
 
 
-def ler_itens(caminho: str) -> tuple[int, dict[str, list[dict]]]:
-    """Devolve (linhas lidas, {id_proposta: [itens do portfólio]})."""
+def ler_itens(caminho: str) -> tuple[int, dict[str, list[dict]], set[str]]:
+    """Devolve (linhas lidas, {id_proposta: [itens do portfólio]}, propostas de outros setores)."""
     cab, leitor = linhas_csv(caminho)
     ix = {c: i for i, c in enumerate(cab)}
     need = ["ID_PROPOSTA", "DESCRICAO_ITEM", "TIPO_DESPESA_ITEM", "SIT_ITEM", "QTD_ITEM",
@@ -217,14 +226,16 @@ def ler_itens(caminho: str) -> tuple[int, dict[str, list[dict]]]:
     falta = [c for c in need if c not in ix]
     if falta:
         raise RuntimeError(f"colunas ausentes no plano de aplicação: {falta}")
-    lidos, achados = 0, {}
+    lidos, achados, fora = 0, {}, set()
     for row in leitor:
         lidos += 1
         if len(row) < len(cab):
             continue
+        desc = row[ix["DESCRICAO_ITEM"]].strip()
+        if CONTEXTO_FORA.search(desc):
+            fora.add(row[ix["ID_PROPOSTA"]].strip())
         if row[ix["TIPO_DESPESA_ITEM"]].strip().upper() != "BEM":
             continue
-        desc = row[ix["DESCRICAO_ITEM"]].strip()
         c = classificar(desc)
         if not c:
             continue
@@ -246,7 +257,7 @@ def ler_itens(caminho: str) -> tuple[int, dict[str, list[dict]]]:
         })
         if lidos % 1_000_000 == 0:
             log.info("%d linhas do plano de aplicação lidas", lidos)
-    return lidos, achados
+    return lidos, achados, fora
 
 
 def ler_propostas(caminho: str, ids: set[str]) -> tuple[int, dict[str, dict]]:
@@ -302,34 +313,18 @@ def filtrar(caminho: str, coluna: str, chaves: set[str], campos: list[str]) -> l
     return out
 
 
-def etapa_da_proposta(p: dict, conv: dict | None, compras: list[dict], contratos: list[dict],
-                      hoje: dt.date) -> dict:
-    """Etapa real da proposta e dados do convênio/compra (vale para todos os itens dela)."""
+def _parada(p: dict, fim: str | None, hoje: dt.date) -> bool:
+    """Sem convênio assinado: parada se o prazo venceu; sem prazo, se passou de 2 anos."""
+    if fim:
+        return fim < hoje.isoformat()
+    lim = (hoje - dt.timedelta(days=365 * PARADA_ANOS)).isoformat()
+    return bool(p.get("data_proposta")) and p["data_proposta"] < lim
+
+
+def dados_convenio(conv: dict | None) -> dict:
     info = {"nr_convenio": None, "situacao_convenio": None, "data_assinatura": None,
             "fim_vigencia_convenio": None, "qtd_prorrogacoes": None, "valor_convenio": None,
-            "valor_desembolsado": None, "compras_qtd": len(compras), "compras_resumo": None,
-            "valor_compras": None, "ultima_compra": None, "fornecedores": None, "valor_contratado": None}
-    antiga = bool(p.get("data_proposta")) and p["data_proposta"] < (hoje - dt.timedelta(days=365 * PARADA_ANOS)).isoformat()
-    if compras:
-        partes = []
-        for c in sorted(compras, key=lambda c: data_iso(c["DATA_HOMOLOGACAO_LICITACAO"]) or "9999"):
-            tipo = c["TP_PROCESSO_COMPRA"] or c["MODALIDADE_LICITACAO"] or "Compra"
-            st = "concluída" if c["STATUS_LICITACAO"].upper() == "CONCLUIDO" else "em elaboração"
-            h = data_iso(c["DATA_HOMOLOGACAO_LICITACAO"])
-            partes.append(f"{tipo} {st}" + (f" em {h[8:10]}/{h[5:7]}/{h[:4]}" if h else ""))
-        info["compras_resumo"] = "; ".join(partes)[:500]
-        concl = [c for c in compras if c["STATUS_LICITACAO"].upper() == "CONCLUIDO"]
-        info["valor_compras"] = sum(numero(c["VALOR_LICITACAO"]) or 0 for c in concl) or None
-        datas = [d for d in (data_iso(c["DATA_HOMOLOGACAO_LICITACAO"]) or data_iso(c["DATA_PUBLICACAO_LICITACAO"])
-                             for c in compras) if d]
-        info["ultima_compra"] = max(datas) if datas else None
-    if contratos:
-        por_forn: Counter = Counter()
-        for k in contratos:
-            por_forn[k["NOME_FORNECEDOR_CONTRATO"] or "—"] += numero(k["VALOR_GLOBAL_CONTRATO"]) or 0
-        info["fornecedores"] = "; ".join(n for n, _ in por_forn.most_common(4))[:500]
-        info["valor_contratado"] = sum(por_forn.values()) or None
-
+            "valor_desembolsado": None}
     if conv:
         info.update({
             "nr_convenio": conv["NR_CONVENIO"] or None,
@@ -340,38 +335,91 @@ def etapa_da_proposta(p: dict, conv: dict | None, compras: list[dict], contratos
             "valor_convenio": numero(conv["VL_GLOBAL_CONV"]),
             "valor_desembolsado": numero(conv["VL_DESEMBOLSADO_CONV"]),
         })
-        sc = norm(conv["SIT_CONVENIO"])
-        fim = info["fim_vigencia_convenio"]
-        if re.search(r"anulad|cancelad|rescind|extint", sc):
-            n = 8
-        elif "prestacao de contas" in sc:
-            n = 7
-        elif "plano de trabalho aprovado" in sc or "aguardando" in sc and "assin" in sc:
-            n = 8 if antiga else 2
-        elif fim and fim < hoje.isoformat():
-            n = 7                                   # prazo do convênio vencido
-        elif not compras:
-            n = 3
-        elif any(c["STATUS_LICITACAO"].upper() != "CONCLUIDO" for c in compras):
-            n = 4
-        elif (info["valor_convenio"] or 0) > 0 and (info["valor_compras"] or 0) < PARCIAL * info["valor_convenio"]:
-            n = 5
-        else:
-            n = 6
-    elif p.get("situacao_grupo") == "Rejeitada ou cancelada" or antiga:
-        n = 8
-    elif p.get("situacao_grupo") == "Aprovada":
-        n = 2
-    else:
-        n = 1
-    if p.get("situacao_grupo") == "Rejeitada ou cancelada" and n in (1, 2):
-        n = 8
-    info["etapa_ordem"], info["etapa"] = n, ETAPAS[n]
     return info
 
 
-def enriquecer(props: dict[str, dict], pasta: str, hoje: dt.date) -> dict[str, dict]:
-    """{id_proposta: dados de etapa/convênio/compra}. Lança exceção se algum arquivo falhar."""
+def resumo_compras(compras: list[dict]) -> dict:
+    out = {"compras_qtd": len(compras), "compras_resumo": None, "valor_compras": None, "ultima_compra": None}
+    if not compras:
+        return out
+    partes = []
+    for c in sorted(compras, key=lambda c: data_iso(c["DATA_HOMOLOGACAO_LICITACAO"]) or "9999"):
+        tipo = c["TP_PROCESSO_COMPRA"] or c["MODALIDADE_LICITACAO"] or "Compra"
+        st = "concluída" if c["STATUS_LICITACAO"].upper() == "CONCLUIDO" else "em elaboração"
+        h = data_iso(c["DATA_HOMOLOGACAO_LICITACAO"])
+        partes.append(f"{tipo} {st}" + (f" em {h[8:10]}/{h[5:7]}/{h[:4]}" if h else ""))
+    out["compras_resumo"] = "; ".join(partes)[:500]
+    out["valor_compras"] = sum(numero(c["VALOR_LICITACAO"]) or 0 for c in compras
+                               if c["STATUS_LICITACAO"].upper() == "CONCLUIDO") or None
+    datas = [d for d in (data_iso(c["DATA_HOMOLOGACAO_LICITACAO"]) or data_iso(c["DATA_PUBLICACAO_LICITACAO"])
+                         for c in compras) if d]
+    out["ultima_compra"] = max(datas) if datas else None
+    return out
+
+
+def subtipo(descricao: str) -> str:
+    d = norm(descricao)
+    if re.search(r"movel|portatil|transportavel", d):
+        return "movel"
+    if re.search(r"\bfixo|telecomand|estativa|\bdr\b", d):
+        return "fixo"
+    return ""
+
+
+def etapa_do_item(produto: str, p: dict, conv: dict | None, compras: list[dict],
+                  itens_compra: list[dict], hoje: dt.date, tem_detalhe: bool = True, sub: str = "") -> dict:
+    """Etapa do NOSSO item. `itens_compra` = itens das compras do convênio, já com
+    'produto', 'concluida', 'fornecedor', 'preco', 'data'."""
+    r = {"item_status": None, "item_fornecedor": None, "item_preco": None,
+         "item_data_compra": None, "item_compra_desc": None}
+    if p.get("situacao_grupo") == "Rejeitada ou cancelada":
+        n = 9
+    elif not conv:
+        if _parada(p, p.get("fim_vigencia"), hoje):
+            n = 8 if p.get("situacao_grupo") == "Aprovada" else 9
+        else:
+            n = 2 if p.get("situacao_grupo") == "Aprovada" else 1
+    else:
+        sc = norm(conv["SIT_CONVENIO"])
+        fim = data_iso(conv["DIA_FIM_VIGENC_CONV"])
+        meus = [i for i in itens_compra if i["produto"] == produto
+                and (not sub or not i.get("sub") or i["sub"] == sub)]
+        vencido = next((i for i in meus if i["concluida"] and i["fornecedor"] and (i["preco"] or 0) > 0), None)
+        if vencido:
+            r.update(item_fornecedor=vencido["fornecedor"], item_preco=vencido["preco"],
+                     item_data_compra=vencido["data"], item_compra_desc=vencido["descricao"][:200])
+        if re.search(r"anulad|cancelad|rescind|extint", sc):
+            n = 9
+        elif "plano de trabalho aprovado" in sc:      # convênio registrado, mas não assinado
+            n = 8 if _parada(p, fim, hoje) else 2
+        elif vencido:
+            n = 6
+        elif "prestacao de contas" in sc or (fim and fim < hoje.isoformat()):
+            n = 7
+        elif any(not i["concluida"] for i in meus):
+            n = 4
+        elif meus:
+            n = 5
+        elif not compras:
+            n = 3
+        elif not tem_detalhe:
+            # compras sem detalhe de itens no arquivo: usa a situação das compras
+            if any(c["STATUS_LICITACAO"].upper() != "CONCLUIDO" for c in compras):
+                n = 4
+            else:
+                n = 5
+                r["item_status"] = "Compra concluída sem detalhe dos itens — conferir no portal"
+        else:
+            n = 3                                      # há compras, mas nenhuma com o nosso produto
+    r["item_status"] = r["item_status"] or {
+        3: "Nosso item não aparece em nenhuma cotação", 4: "Item em cotação ainda não concluída",
+        5: "Item cotado, sem fornecedor vencedor registrado", 6: "Comprado"}.get(n)
+    r["etapa_ordem"], r["etapa"] = n, ETAPAS[n]
+    return r
+
+
+def enriquecer(props: dict[str, dict], pasta: str) -> dict[str, dict]:
+    """{id_proposta: {'conv', 'compras', 'itens_compra', 'info'}}. Lança exceção se algum arquivo falhar."""
     ids = set(props)
     cam = baixar(ARQ_CONVENIOS, pasta)
     convs = filtrar(cam, "ID_PROPOSTA", ids, ["NR_CONVENIO", "DIA_ASSIN_CONV", "SIT_CONVENIO",
@@ -383,24 +431,60 @@ def enriquecer(props: dict[str, dict], pasta: str, hoje: dt.date) -> dict[str, d
     compras = filtrar(cam, "NR_CONVENIO", nrs, ["ID_LICITACAO", "TP_PROCESSO_COMPRA", "MODALIDADE_LICITACAO",
                       "STATUS_LICITACAO", "DATA_HOMOLOGACAO_LICITACAO", "DATA_PUBLICACAO_LICITACAO", "VALOR_LICITACAO"])
     os.remove(cam)
+    compra_por_id = {c["ID_LICITACAO"]: c for c in compras}
     compras_por_conv: dict[str, list] = {}
     for c in compras:
         compras_por_conv.setdefault(c["NR_CONVENIO"], []).append(c)
-    cam = baixar(ARQ_CONTRATOS, pasta)
-    contratos = filtrar(cam, "ID_LICITACAO", {c["ID_LICITACAO"] for c in compras},
-                        ["NOME_FORNECEDOR_CONTRATO", "VALOR_GLOBAL_CONTRATO"])
+    cam = baixar(ARQ_ITENS_COMPRA, pasta)
+    itens = filtrar(cam, "ID_LICITACAO", set(compra_por_id), ["DESCRICAO_ITEM_LICITACAO", "QUANTIDADE_ITEM_LICITACAO",
+                    "PRECO_UNITARIO_ITEM_LICITACAO", "NOME_FORNECEDOR_ITEM_LICITACAO", "VALOR_TOTAL_ITEM_LICITACAO"])
     os.remove(cam)
-    contr_por_lic: dict[str, list] = {}
-    for k in contratos:
-        contr_por_lic.setdefault(k["ID_LICITACAO"], []).append(k)
-    log.info("Convênios: %d | compras: %d | contratos: %d", len(convs), len(compras), len(contratos))
+    itens_por_compra: dict[str, list] = {}
+    for i in itens:
+        c = classificar(i["DESCRICAO_ITEM_LICITACAO"])
+        if not c:
+            continue
+        cp = compra_por_id[i["ID_LICITACAO"]]
+        itens_por_compra.setdefault(i["ID_LICITACAO"], []).append({
+            "produto": c[0], "descricao": i["DESCRICAO_ITEM_LICITACAO"], "sub": subtipo(i["DESCRICAO_ITEM_LICITACAO"]),
+            "fornecedor": i["NOME_FORNECEDOR_ITEM_LICITACAO"] or None,
+            "preco": numero(i["VALOR_TOTAL_ITEM_LICITACAO"]) or numero(i["PRECO_UNITARIO_ITEM_LICITACAO"]),
+            "concluida": cp["STATUS_LICITACAO"].upper() == "CONCLUIDO",
+            "data": data_iso(cp["DATA_HOMOLOGACAO_LICITACAO"])})
+    com_itens = {i["ID_LICITACAO"] for i in itens}
+    log.info("Convênios: %d | compras: %d | itens de compra: %d (%d do portfólio)",
+             len(convs), len(compras), len(itens), sum(len(v) for v in itens_por_compra.values()))
     out = {}
-    for idp, p in props.items():
+    for idp in props:
         conv = conv_por_prop.get(idp)
         cps = compras_por_conv.get(conv["NR_CONVENIO"], []) if conv else []
-        cts = [k for c in cps for k in contr_por_lic.get(c["ID_LICITACAO"], [])]
-        out[idp] = etapa_da_proposta(p, conv, cps, cts, hoje)
+        ic = [x for c in cps for x in itens_por_compra.get(c["ID_LICITACAO"], [])]
+        # compras que têm itens no arquivo, mesmo que nenhum do portfólio
+        tem_detalhe = any(c["ID_LICITACAO"] in com_itens for c in cps)
+        out[idp] = {"conv": conv, "compras": cps, "itens_compra": ic if (ic or tem_detalhe) else [],
+                    "tem_detalhe": tem_detalhe,
+                    "info": {**dados_convenio(conv), **resumo_compras(cps)}}
     return out
+
+
+def ligar_reenvios(itens: list[dict]) -> None:
+    """Item rejeitado/sem recurso -> proposta posterior da mesma entidade com o mesmo produto."""
+    por_chave: dict[tuple, list[dict]] = {}
+    for i in itens:
+        por_chave.setdefault((i.get("cnpj"), i["produto"]), []).append(i)
+    for lista in por_chave.values():
+        for i in lista:
+            i.setdefault("reenviada_como", None)
+            i.setdefault("reenvio_etapa", None)
+            if i.get("etapa_ordem") not in (8, 9) or not i.get("data_proposta"):
+                continue
+            ini = dt.date.fromisoformat(i["data_proposta"])
+            lim = (ini + dt.timedelta(days=30 * REENVIO_MESES)).isoformat()
+            depois = sorted((j for j in lista if j["id_proposta"] != i["id_proposta"] and j.get("data_proposta")
+                             and i["data_proposta"] < j["data_proposta"] <= lim), key=lambda j: j["data_proposta"])
+            if depois:
+                i["reenviada_como"] = depois[0]["nr_proposta"]
+                i["reenvio_etapa"] = depois[0].get("etapa")
 
 
 # ---------------------------------------------------------------------------
@@ -445,7 +529,7 @@ def main() -> int:
         pasta = os.environ.get("TG_PASTA") or tempfile.mkdtemp(prefix="tg_")
         os.makedirs(pasta, exist_ok=True)
         cam_itens = baixar(ARQ_ITENS, pasta)
-        lidos_itens, por_proposta = ler_itens(cam_itens)
+        lidos_itens, por_proposta, fora = ler_itens(cam_itens)
         os.remove(cam_itens)
         log.info("Plano de aplicação: %d linhas, %d propostas com itens do portfólio",
                  lidos_itens, len(por_proposta))
@@ -453,8 +537,13 @@ def main() -> int:
         lidos_prop, props = ler_propostas(cam_prop, set(por_proposta))
         os.remove(cam_prop)
         props = {k: v for k, v in props.items() if v["ano"] is None or v["ano"] >= ano_min}
+        excluidas = [k for k, v in props.items() if (k in fora or CONTEXTO_FORA.search(v.get("objeto") or ""))
+                     and not any(i["segmento"] == "Veterinário" for i in por_proposta.get(k, []))]
+        for k in excluidas:
+            props.pop(k)
+        log.info("Propostas de outros setores descartadas: %d", len(excluidas))
         try:
-            etapas = enriquecer(props, pasta, hoje)
+            etapas = enriquecer(props, pasta)
             erro_etapas = ""
         except Exception as e:   # sem etapa nesta semana: grava o resto e mantém a etapa anterior
             log.warning("Não foi possível calcular as etapas: %s", e)
@@ -468,9 +557,24 @@ def main() -> int:
                 continue
             if p["ano"] is not None and p["ano"] < ano_min:
                 continue
+            e = etapas.get(idp)
+            usados: set[int] = set()
             for it in lista:
-                itens.append({**it, **p, **etapas.get(idp, {})})
+                extra = {}
+                if e is not None:
+                    ic = [x for k, x in enumerate(e["itens_compra"]) if k not in usados]
+                    extra = {**e["info"], **etapa_do_item(it["produto"], p, e["conv"], e["compras"], ic, hoje,
+                                                               e["tem_detalhe"], subtipo(it["descricao"]))}
+                    if extra.get("item_fornecedor"):      # o mesmo item da compra não serve para dois itens nossos
+                        for k, x in enumerate(e["itens_compra"]):
+                            if (k not in usados and x["produto"] == it["produto"] and x["fornecedor"] == extra["item_fornecedor"]
+                                    and x["descricao"][:200] == extra.get("item_compra_desc")):
+                                usados.add(k)
+                                break
+                itens.append({**it, **p, **extra})
         itens = list({i["id"]: i for i in itens}.values())
+        if etapas:
+            ligar_reenvios(itens)
 
         anterior = sb.ultima_coleta_tg_ok() if sb else None
         carga_inicial = sb is not None and anterior is None
@@ -482,8 +586,8 @@ def main() -> int:
                  len(itens), len({i['id_proposta'] for i in itens}), sem_proposta, completa, carga_inicial)
         cont = Counter(i["produto"] for i in itens)
         log.info("Por produto: %s", dict(cont))
-        props_etapa = Counter(e["etapa"] for e in etapas.values())
-        log.info("Propostas por etapa: %s", dict(sorted(props_etapa.items())))
+        por_etapa = Counter(i.get("etapa_ordem") for i in itens)
+        log.info("Itens por etapa: %s", dict(sorted((k or 0, v) for k, v in por_etapa.items())))
 
         for i in itens:
             i["visto_em"] = i["coletado_em"] = hoje.isoformat()
@@ -523,8 +627,9 @@ def main() -> int:
             f"| Itens do portfólio (desde {ano_min}) | {len(itens)} |\n"
             f"| Propostas com itens do portfólio | {len({i['id_proposta'] for i in itens})} |\n"
             f"| Novos | {novos}{' (carga inicial)' if carga_inicial else ''} |\n"
-            + "".join(f"| Etapa: {ETAPAS[n]} | {sum(1 for e in etapas.values() if e['etapa_ordem'] == n)} propostas |\n"
-                      for n in ETAPAS)
+            + "".join(f"| Etapa {n}: {ETAPAS[n]} | {por_etapa.get(n, 0)} itens |\n" for n in ETAPAS)
+            + f"| Reenvios identificados | {sum(1 for i in itens if i.get('reenviada_como'))} itens |\n"
+            + f"| Propostas de outros setores descartadas | {len(excluidas)} |\n"
             + f"| Saíram | {desativados} |\n| Coleta completa | {'sim' if completa else 'não (nada foi desativado)'} |\n"
             f"| Duração | {(time.time() - inicio) / 60:.0f} min |\n")
         resumo_github(txt.replace("_", "."))

@@ -133,7 +133,9 @@ td.peq { font-size: 12px; color: var(--secundaria); }
 .tag.e1, .tag.e2 { background: var(--fundo-suave); border-color: var(--linha); color: var(--titulo); }
 .tag.e3, .tag.e4, .tag.e5 { background: #FBF3E2; border-color: var(--primaria); color: var(--acento); font-weight: 700; }
 .tag.e6, .tag.e7 { background: #F1F1EF; border-color: #DADAD5; color: var(--secundaria); }
-.tag.e8 { background: #F8ECEB; border-color: #E2B9B5; color: var(--erro); }
+.tag.e8 { background: #FFFFFF; border-color: var(--primaria); border-style: dashed; color: var(--acento); }
+.tag.e9 { background: #F8ECEB; border-color: #E2B9B5; color: var(--erro); }
+.det.ok { color: var(--titulo); }
 .det { font-size: 12px; color: var(--secundaria); margin-top: 3px; line-height: 1.35; }
 .det.urg { color: var(--erro); font-weight: 700; }
 @media (max-width: 760px) { .topo { flex-wrap: wrap; } .topo .esq { flex-wrap: wrap; gap: 10px; } }
@@ -193,7 +195,7 @@ td.peq { font-size: 12px; color: var(--secundaria); }
       <p class="hint">Clique num número para ver só esses itens. Clique de novo para voltar a todos.</p>
       <div class="novidades">
         <button class="nov" type="button" data-nov="novos"><div class="n" id="nov-novos">—</div><div class="r">novos itens em propostas</div><div class="v" id="nov-novos-v"></div></button>
-        <button class="nov alt" type="button" data-nov="etapa"><div class="n" id="nov-etapa">—</div><div class="r">mudaram de etapa</div><div class="v" id="nov-etapa-v">ex.: convênio assinado → compra em andamento</div></button>
+        <button class="nov alt" type="button" data-nov="etapa"><div class="n" id="nov-etapa">—</div><div class="r">mudaram de etapa</div><div class="v" id="nov-etapa-v">ex.: item não cotado → cotação em andamento</div></button>
         <button class="nov alt" type="button" data-nov="alterados"><div class="n" id="nov-alterados">—</div><div class="r">outros alterados</div><div class="v" id="nov-alterados-v">quantidade, valor ou descrição</div></button>
         <button class="nov sai" type="button" data-nov="sairam"><div class="n" id="nov-sairam">—</div><div class="r">saíram da proposta</div><div class="v" id="nov-sairam-v">item retirado do plano</div></button>
       </div>
@@ -204,7 +206,7 @@ td.peq { font-size: 12px; color: var(--secundaria); }
       <div class="guia">
         <div><b>1. O que é</b>Santas Casas, hospitais beneficentes, fundações, estados e municípios pedem dinheiro à União por propostas no Transferegov. Cada proposta lista os equipamentos que serão comprados.</div>
         <div><b>2. Por que importa</b>Entidade filantrópica compra com o dinheiro do convênio por cotação própria, sem licitação no PNCP. Esta lista mostra a compra antes da cotação.</div>
-        <div><b>3. Etapa</b>Mostra onde a proposta está de verdade: análise, convênio, compra, encerrado. Por padrão aparecem só as oportunidades abertas. O melhor momento de abordar é entre "convênio assinado" e "compra em andamento".</div>
+        <div><b>3. Etapa do nosso item</b>Mostra se o NOSSO equipamento já foi cotado ou comprado, e por quem. Por padrão aparecem só as oportunidades abertas. Melhor momento: convênio assinado com item ainda não cotado, ou cotação sem vencedor.</div>
         <div><b>4. Prazo</b>Cada convênio tem data-limite para a entidade comprar e pagar. Prazo perto do fim = entidade com pressa. Os que vencem em até 6 meses aparecem em vermelho na lista.</div>
       </div>
     </section>
@@ -219,7 +221,7 @@ td.peq { font-size: 12px; color: var(--secundaria); }
           <select data-param="ano" id="sel-ano"></select>
         </label>
         <label>Etapa
-          <select data-param="etapa"><option value="">Oportunidades abertas</option><option value="1">1. Proposta em análise</option><option value="2">2. Aprovada, aguardando convênio</option><option value="3">3. Convênio assinado, compra não iniciada</option><option value="4">4. Compra em andamento</option><option value="5">5. Compra parcial</option><option value="6">6. Compra concluída</option><option value="7">7. Encerrado</option><option value="8">8. Rejeitada, cancelada ou parada</option><option value="prazo">Abertas com prazo em até 6 meses</option><option value="todas">Todas as etapas</option></select>
+          <select data-param="etapa"><option value="">Oportunidades abertas (1 a 5)</option><option value="1">1. Proposta em análise</option><option value="2">2. Aprovada, aguardando convênio</option><option value="3">3. Convênio assinado, item ainda não cotado</option><option value="4">4. Cotação em andamento</option><option value="5">5. Cotação sem vencedor</option><option value="6">6. Comprado</option><option value="7">7. Encerrado</option><option value="8">8. Aprovada, recurso não liberado</option><option value="9">9. Rejeitada ou cancelada</option><option value="prazo">Abertas com prazo em até 6 meses</option><option value="todas">Todas as etapas</option></select>
         </label>
         <label>Produto
           <select data-param="produto"><option value="">Todos</option><option>Raio X</option><option>Tomógrafo</option><option>Ressonância magnética</option><option>Mamógrafo</option><option>Arco cirúrgico</option><option>Acelerador linear</option></select>
@@ -260,7 +262,7 @@ td.peq { font-size: 12px; color: var(--secundaria); }
     <div class="grid2">
       <section class="card">
         <h2>Em que etapa estão</h2>
-        <p class="hint">Do pedido ao encerramento. As etapas em dourado forte são as melhores para abordar. Clique numa etapa para filtrar.</p>
+        <p class="hint">Etapa do nosso equipamento, do pedido à compra. Dourado forte = melhores para abordar. Clique numa etapa para filtrar.</p>
         <div class="chart" id="g-etapa"></div>
       </section>
       <section class="card">
@@ -293,15 +295,17 @@ td.peq { font-size: 12px; color: var(--secundaria); }
           <dt>Proposta e plano de aplicação</dt>
           <dd>A proposta é o pedido de recurso. O plano de aplicação detalha os itens que serão comprados, com quantidade e valor. Cada linha da lista é um item desse plano.</dd>
           <dt>Etapas</dt>
-          <dd>Calculadas cruzando a proposta com os arquivos de convênios, compras (cotações e licitações) e contratos do Transferegov.
-          1. Proposta em análise: ainda não aprovada. 2. Aprovada, aguardando convênio: aprovada, convênio não assinado. 3. Convênio assinado, compra não iniciada: a entidade tem o convênio e ainda não registrou cotação ou licitação. 4. Compra em andamento: há cotação ou licitação em elaboração. 5. Compra parcial: as compras concluídas somam menos de 70% do valor do convênio, então pode haver itens pendentes. 6. Compra concluída: as compras somam o valor do convênio; o fornecedor aparece quando há contrato registrado. 7. Encerrado: em prestação de contas ou com prazo vencido. 8. Rejeitada, cancelada ou parada: inclui propostas sem convênio há mais de 2 anos.
-          "Oportunidades abertas" = etapas 1 a 5.</dd>
+          <dd>Calculadas para cada item nosso, cruzando a proposta com os arquivos de convênios, compras (cotações e licitações) e itens das compras do Transferegov.
+          1. Proposta em análise. 2. Aprovada, aguardando convênio. 3. Convênio assinado, item ainda não cotado: a entidade tem o convênio e o nosso equipamento não aparece em nenhuma cotação. 4. Cotação em andamento: o item está numa cotação ainda não concluída. 5. Cotação sem vencedor: o item foi cotado, mas não há fornecedor nem preço registrado (cotação deserta, fracassada ou resultado não lançado); continua aberto. 6. Comprado: o item tem fornecedor e preço; a lista mostra quem vendeu e por quanto. 7. Encerrado: convênio em prestação de contas ou com prazo vencido sem compra registrada do item. 8. Aprovada, recurso não liberado: aprovada, mas o convênio nunca foi assinado e o prazo venceu (ou passou de 2 anos sem prazo informado) — a entidade precisava do equipamento e não comprou por este caminho. 9. Rejeitada ou cancelada.
+          "Oportunidades abertas" = etapas 1 a 5. Raio X fixo e móvel são diferenciados ao comparar com os itens da cotação.</dd>
+          <dt>Reenvios</dt>
+          <dd>Quando uma proposta rejeitada ou sem recurso é seguida, em até 18 meses, por outra da mesma entidade para o mesmo produto, a lista mostra "reenviada como" e a etapa da nova proposta.</dd>
           <dt>Prazo do convênio</dt>
           <dd>Data até a qual a entidade pode executar o convênio (comprar e pagar). Pode ser prorrogada; a lista mostra quantas prorrogações já houve. "Recurso liberado" é o valor já depositado pelo governo na conta do convênio.</dd>
           <dt>Atenção</dt>
-          <dd>Um convênio costuma comprar vários itens. A etapa vale para a proposta inteira: "compra parcial" ou "concluída" não garante que o nosso equipamento foi o item comprado. Confira com a entidade.</dd>
+          <dd>A ligação entre o nosso item e o item da cotação é automática, pelo tipo de equipamento. Em convênios com mais de um equipamento do mesmo tipo, confira no portal (aba "Execução Convenente") antes de agir.</dd>
           <dt>Novidades</dt>
-          <dd>A coleta roda toda segunda-feira. "Novo" = item que apareceu pela primeira vez; "mudou de etapa" = a proposta avançou ou recuou de etapa (ex.: convênio assinado → compra em andamento); "outros alterados" = quantidade, valor ou descrição mudou; "saiu da proposta" = o item não está mais no plano de aplicação. Na primeira carga, os itens antigos entraram com a data da proposta e não contam como novos.</dd>
+          <dd>A coleta roda toda segunda-feira. "Novo" = item que apareceu pela primeira vez; "mudou de etapa" = o nosso item avançou ou recuou de etapa (ex.: não cotado → cotação em andamento → comprado); "outros alterados" = quantidade, valor ou descrição mudou; "saiu da proposta" = o item não está mais no plano de aplicação. Na primeira carga, os itens antigos entraram com a data da proposta e não contam como novos.</dd>
           <dt>Valores</dt>
           <dd>Valor do item informado no plano de aplicação. É o valor estimado pela entidade, não o preço contratado. A aprovação não garante que a compra já foi feita.</dd>
           <dt>Como os itens foram selecionados</dt>
@@ -350,10 +354,10 @@ td.peq { font-size: 12px; color: var(--secundaria); }
   const css = getComputedStyle(document.documentElement);
   const COR1 = css.getPropertyValue('--primaria').trim() || '#C09A47';
   const COR2 = css.getPropertyValue('--serie2').trim() || '#555555';
-  const ETAPAS = ['', 'Proposta em análise', 'Aprovada, aguardando convênio', 'Convênio assinado, compra não iniciada', 'Compra em andamento', 'Compra parcial (pode haver itens pendentes)', 'Compra concluída', 'Encerrado', 'Rejeitada, cancelada ou parada'];
+  const ETAPAS = ['', 'Proposta em análise', 'Aprovada, aguardando convênio', 'Convênio assinado, item ainda não cotado', 'Cotação em andamento', 'Cotação sem vencedor (item segue aberto)', 'Comprado', 'Encerrado', 'Aprovada, recurso não liberado', 'Rejeitada ou cancelada'];
   const HOJE = new Date().toISOString().slice(0, 10);
   const EM6M = new Date(Date.now() + 182 * 864e5).toISOString().slice(0, 10);
-  const ordem = (r) => r.etapa_ordem != null ? +r.etapa_ordem : (r.situacao_grupo === 'Rejeitada ou cancelada' ? 8 : r.situacao_grupo === 'Aprovada' ? 2 : 1);
+  const ordem = (r) => r.etapa_ordem != null ? +r.etapa_ordem : (r.situacao_grupo === 'Rejeitada ou cancelada' ? 9 : r.situacao_grupo === 'Aprovada' ? 2 : 1);
   const aberta = (r) => ordem(r) <= 5;
   const prazoCurto = (r) => ordem(r) >= 3 && ordem(r) <= 5 && r.fim_vigencia_convenio && r.fim_vigencia_convenio >= HOJE && r.fim_vigencia_convenio <= EM6M;
   const dias = (s) => Math.round((new Date(s + 'T12:00:00') - new Date(HOJE + 'T12:00:00')) / 864e5);
@@ -498,7 +502,7 @@ td.peq { font-size: 12px; color: var(--secundaria); }
   $('#mais').addEventListener('click', () => { limite += 100; desenharTabela(aplica(DADOS).sort((a, b) => b.valor_total - a.valor_total)); });
   $('#exportar').addEventListener('click', () => {
     const rows = aplica(DADOS).sort((a, b) => b.valor_total - a.valor_total);
-    const cols = ['ano', 'nr_proposta', 'data_proposta', 'etapa', 'situacao', 'nr_convenio', 'situacao_convenio', 'data_assinatura', 'fim_vigencia_convenio', 'qtd_prorrogacoes', 'valor_convenio', 'valor_desembolsado', 'compras_resumo', 'fornecedores', 'produto', 'segmento', 'proponente', 'cnpj', 'tipo_entidade', 'uf', 'municipio', 'descricao', 'quantidade', 'valor_unitario', 'valor_total', 'valor_global', 'orgao_superior', 'modalidade', 'objeto', 'fim_vigencia'];
+    const cols = ['ano', 'nr_proposta', 'data_proposta', 'etapa', 'situacao', 'nr_convenio', 'situacao_convenio', 'data_assinatura', 'fim_vigencia_convenio', 'qtd_prorrogacoes', 'valor_convenio', 'valor_desembolsado', 'compras_resumo', 'item_status', 'item_fornecedor', 'item_preco', 'item_data_compra', 'reenviada_como', 'reenvio_etapa', 'produto', 'segmento', 'proponente', 'cnpj', 'tipo_entidade', 'uf', 'municipio', 'descricao', 'quantidade', 'valor_unitario', 'valor_total', 'valor_global', 'orgao_superior', 'modalidade', 'objeto', 'fim_vigencia'];
     const esc = (v) => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     const csv = '\ufeff' + cols.join(';') + '\n' + rows.map((r) => cols.map((c) => esc(typeof r[c] === 'number' ? String(r[c]).replace('.', ',') : r[c])).join(';')).join('\n');
     const a = document.createElement('a');
@@ -616,14 +620,14 @@ td.peq { font-size: 12px; color: var(--secundaria); }
     const base = aplica(DADOS, 'etapa');
     if (!base.length) return vazio(el);
     const by = d3.rollup(base, (v) => ({ valor: d3.sum(v, (r) => r.valor_total), prop: new Set(v.map((r) => r.id_proposta)).size }), ordem);
-    const rows = d3.range(1, 9).map((n) => ({ n, nome: ETAPAS[n], ...(by.get(n) || { valor: 0, prop: 0 }) }));
+    const rows = d3.range(1, 10).map((n) => ({ n, nome: ETAPAS[n], ...(by.get(n) || { valor: 0, prop: 0 }) }));
     el.replaceChildren();
     const W = el.clientWidth || 360, bh = 14, gap = 22;
     const svg = d3.select(el).append('svg').attr('height', rows.length * (bh + gap)).attr('role', 'img').attr('aria-label', 'Valor e propostas por etapa');
     const x = d3.scaleLinear().domain([0, d3.max(rows, (r) => r.valor) || 1]).range([0, Math.max(40, W - 150)]);
     const tp = tip(el);
     const ativa = (n) => P.etapa === 'todas' || (P.etapa === '' ? n <= 5 : P.etapa === 'prazo' ? n >= 3 && n <= 5 : +P.etapa === n);
-    const cor = (n) => (n >= 3 && n <= 5 ? COR1 : n <= 2 ? '#D9C18C' : n === 8 ? '#E2B9B5' : '#CFCBC2');
+    const cor = (n) => (n >= 3 && n <= 5 ? COR1 : n <= 2 ? '#D9C18C' : n === 8 ? '#E8DCC0' : n === 9 ? '#E2B9B5' : '#CFCBC2');
     const g = svg.selectAll('g.e').data(rows).join('g').attr('class', 'e clic').attr('transform', (r, i) => `translate(0,${i * (bh + gap)})`)
       .style('opacity', (r) => (ativa(r.n) ? 1 : 0.4))
       .on('click', (ev, r) => setP({ etapa: P.etapa === String(r.n) ? '' : String(r.n) }))
@@ -684,8 +688,9 @@ td.peq { font-size: 12px; color: var(--secundaria); }
         det(`prazo do convênio: ${fdata(r.fim_vigencia_convenio)}` + (n >= 0 ? ` (${fmtInt.format(n)} dias)` : ' (vencido)') + (r.qtd_prorrogacoes ? ` · ${r.qtd_prorrogacoes} prorrog.` : ''), prazoCurto(r));
       }
       if (num(r.valor_desembolsado) > 0 && ordem(r) <= 6) det('recurso liberado: ' + brl(num(r.valor_desembolsado)));
-      if (r.compras_resumo && ordem(r) >= 4 && ordem(r) <= 6) det(r.compras_resumo.length > 90 ? r.compras_resumo.slice(0, 89) + '…' : r.compras_resumo);
-      if (r.fornecedores) det('fornecedor: ' + r.fornecedores);
+      if (ordem(r) >= 3 && ordem(r) <= 5 && r.item_status) det(r.item_status);
+      if (r.item_fornecedor) { const d = document.createElement('div'); d.className = 'det ok'; d.textContent = `comprado de ${r.item_fornecedor}` + (num(r.item_preco) ? ` por ${brlFull(num(r.item_preco))}` : '') + (r.item_data_compra ? ` em ${fdata(r.item_data_compra)}` : ''); ts.appendChild(d); }
+      if (r.reenviada_como) det(`reenviada como ${r.reenviada_como}` + (r.reenvio_etapa ? ` — ${r.reenvio_etapa}` : ''));
       const tp = cell(r.nr_proposta || '—'); const d2 = document.createElement('div'); d2.className = 'hint'; d2.style.margin = '2px 0 0'; d2.textContent = fdata(r.data_proposta) + (r.nr_convenio ? ' · convênio ' + r.nr_convenio : ''); tp.appendChild(d2);
       cell(titulo(r.orgao_superior), 'peq');
     }

@@ -152,6 +152,11 @@ Também grava o prazo do convênio (fim da vigência), as prorrogações, o recu
 Instalação: rode `supabase/migracao_transferegov_etapas.sql` no SQL Editor ANTES de subir `transferegov.html`, `coleta/transferegov_coleta.py` e `coleta/alerta_teams.py`. Depois, Run workflow com "transferegov" (não envia alerta).
 O alerta de segunda passa a listar as mudanças de etapa e os convênios com compra aberta que vencem em até 120 dias (`ALERTA_PRAZO_DIAS`).
 
+### 6.6 Etapa por item, reenvios e outros setores
+A coleta também lê os itens de cada cotação/licitação (`siconv_itens_licitacao`, ~238 MB) e calcula a etapa do NOSSO equipamento: 1 em análise · 2 aprovada, aguardando convênio · 3 convênio assinado, item ainda não cotado · 4 cotação em andamento · 5 cotação sem vencedor (item segue aberto) · 6 comprado (com fornecedor e preço) · 7 encerrado · 8 aprovada, recurso não liberado · 9 rejeitada ou cancelada. Abertas = 1 a 5.
+Também liga propostas rejeitadas/sem recurso ao reenvio da mesma entidade para o mesmo produto ("reenviada como") e descarta projetos de outros setores (ex.: tomógrafo de árvores).
+Instalação: rode `supabase/migracao_transferegov_itens.sql` ANTES de subir os arquivos; depois Run workflow com "transferegov".
+
 ## O que a página faz
 
 - Tela de login (e-mail e senha), "Esqueci minha senha" e botão Sair.
