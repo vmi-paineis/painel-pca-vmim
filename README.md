@@ -113,7 +113,38 @@ Se a coleta falhar, o canal recebe um aviso com o link da execução.
 **Actions → Coleta PCA → Run workflow** → marque **"Só enviar o alerta do Teams"**.
 O cartão chega em segundos com os dados da última coleta, sem rodar a coleta.
 
+
+### 5.4 Receber também por e-mail (mesmo conteúdo)
+O pedido enviado ao fluxo já leva a versão e-mail do cartão (campos `assunto` e `html`).
+No fluxo do Power Automate, depois do passo "Postar cartão em um chat ou canal":
+1. **+ Nova etapa → Office 365 Outlook → Enviar um email (V2)**.
+2. **Para:** os e-mails, separados por `;`.
+3. **Assunto:** expressão (fx) `triggerBody()?['assunto']`.
+4. **Corpo:** clique em **</>** (modo código) e insira a expressão (fx) `triggerBody()?['html']`.
+5. Salve. O e-mail sai da conta dona da conexão do Outlook. Para só e-mail, exclua o passo do Teams.
+
 Ajustes: valor do urgente em `ALERTA_VALOR_URGENTE` e endereço do painel em `PAINEL_URL`, no `coleta-pca.yml`.
+
+## 6. Transferegov — filantrópicas e convênios (Etapa 3)
+
+Página `transferegov.html`, aberta pela aba "Filantrópicas e convênios (Transferegov)" no topo do painel. Usa o mesmo login.
+Mostra os itens do portfólio (raio X, tomógrafo, ressonância, mamógrafo, arco cirúrgico, acelerador linear) que entidades filantrópicas, estados e municípios pediram em propostas de convênio com a União. Fonte: dados abertos do Transferegov, atualizados todo dia.
+
+### 6.1 Preparar o banco (uma vez, ANTES de subir os arquivos)
+No Supabase, **SQL Editor**, cole e rode `supabase/migracao_transferegov.sql`. Ele cria a tabela `tg_itens` (só leitura para usuários logados) e acrescenta a coluna `fonte` na tabela `coletas`.
+
+### 6.2 Subir os arquivos no GitHub
+Novos: `transferegov.html`, `coleta/transferegov_coleta.py`, `supabase/migracao_transferegov.sql`.
+Alterados: `index.html` (aba no topo), `coleta/pca_coleta.py`, `coleta/alerta_teams.py`, `.github/workflows/coleta-pca.yml`, `README.md`.
+Nenhum segredo novo: usa os mesmos `SUPABASE_URL` e `SUPABASE_SERVICE_KEY`.
+
+### 6.3 Primeira carga
+**Actions** → "Coleta semanal" → **Run workflow** → em "Quais coletas rodar" escolha **transferegov** → Run. Leva cerca de 5 a 10 minutos e não envia alerta para a equipe.
+Na primeira carga os itens antigos entram com a data da proposta, então não aparecem como "novos".
+
+### 6.4 No dia a dia
+Toda segunda-feira o Transferegov é coletado primeiro, depois o PCA. O alerta de segunda ganha a seção "Transferegov" (novos itens, mudanças de situação como "em análise → aprovada" e outros alterados) e o botão "Ver Transferegov".
+Se a coleta do Transferegov falhar, a do PCA roda normalmente e a seção do Transferegov fica fora do alerta, sem aviso para a equipe.
 
 ## O que a página faz
 

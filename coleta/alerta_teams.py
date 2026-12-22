@@ -14,6 +14,9 @@ coleta e publica um cartão no canal do Teams:
   - botões que abrem o painel já filtrado.
 Se a coleta falhou, NÃO envia nada à equipe: a etapa termina com erro e o GitHub
 avisa só o responsável pelo repositório.
+Inclui também a seção do Transferegov (propostas de convênio de entidades
+filantrópicas, estados e municípios), se a coleta do Transferegov da mesma execução
+terminou; se ela falhou, a seção é omitida sem aviso à equipe.
 O mesmo pedido leva "assunto" e "html" (versão e-mail do cartão), usados pelo passo
 "Enviar um email (V2)" do fluxo do Power Automate.
 
@@ -41,6 +44,8 @@ import requests
 PAINEL = os.environ.get("PAINEL_URL") or "https://vmi-paineis.github.io/painel-pca-vmim/"
 URGENTE = float(os.environ.get("ALERTA_VALOR_URGENTE") or 1_000_000)
 CAMPOS = "id,ano,produto,natureza,segmento,orgao,uf,municipio,descricao,quantidade,valor_total,data_desejada,link"
+CAMPOS_TG = ("id,ano,nr_proposta,produto,segmento,proponente,tipo_entidade,uf,municipio,descricao,"
+             "quantidade,valor_total,situacao,situacao_grupo,situacao_anterior,orgao_superior")
 MAX_LINHAS = 12  # por seção, para o cartão não ficar enorme
 
 
@@ -134,6 +139,87 @@ def por_uf(rows: list[dict]) -> list[dict]:
     return blocos
 
 
+def _sit_curta(s: str | None) -> str:
+    s = (s or "").replace("Proposta/Plano de Trabalho ", "").replace("Proposta Aprovada e Plano de Trabalho ", "Aprovada, plano ")
+    return s or "—"
+
+
+def linha_tg(r: dict, mudanca: bool = False) -> str:
+    local = r.get("uf") or "—"
+    if r.get("municipio"):
+        local = f"{str(r['municipio']).title()}/{local}"
+    desc = (r.get("descricao") or "").strip()
+    if len(desc) > 80:
+        desc = desc[:79] + "…"
+    vet = " (veterinário)" if r.get("segmento") == "Veterinário" else ""
+    sit = (f"{_sit_curta(r.get('situacao_anterior'))} → **{_sit_curta(r.get('situacao'))}**" if mudanca
+           else _sit_curta(r.get("situacao")))
+    return (f"**{brl(r.get('valor_total'))}** · {r.get('produto')}{vet} · {r.get('proponente')} ({local})"
+            f"  \n{desc} · proposta {r.get('nr_proposta') or '—'} · {sit}")
+
+
+def secao_tg_lista(titulo: str, rows: list[dict], mudanca: bool = False) -> list[dict]:
+    if not rows:
+        return []
+    rows = sorted(rows, key=lambda r: float(r.get("valor_total") or 0), reverse=True)
+    blocos = [texto(f"{titulo} ({len(rows)})", weight="Bolder", size="Medium", spacing="Medium")]
+    for r in rows[:MAX_LINHAS]:
+        blocos.append(texto("• " + linha_tg(r, mudanca), spacing="Small"))
+    if len(rows) > MAX_LINHAS:
+        blocos.append(texto(f"… e mais {len(rows) - MAX_LINHAS} no painel.", isSubtle=True, spacing="Small"))
+    return blocos
+
+
+def montar_tg(sb: "Supa") -> tuple[list[dict], list[dict]]:
+    """Blocos e botões da seção Transferegov. Vazio se a coleta do Transferegov não terminou."""
+    try:
+        ult = (sb.get("coletas", {"select": "*", "fonte": "eq.transferegov",
+                                   "order": "iniciada_em.desc", "limit": 1}) or [None])[0]
+    except Exception as e:
+        print(f"Transferegov: não foi possível ler a coleta ({e}). Seção omitida.")
+        return [], []
+    if not ult or ult.get("status") not in ("sucesso", "parcial"):
+        print(f"Transferegov: última coleta {(ult or {}).get('status', 'inexistente')}. Seção omitida.")
+        return [], []
+    inicio = dt.datetime.fromisoformat(ult["iniciada_em"].replace("Z", "+00:00"))
+    if dt.datetime.now(dt.timezone.utc) - inicio > dt.timedelta(hours=12):
+        print("Transferegov: última coleta tem mais de 12 h. Seção omitida.")
+        return [], []
+    acoes = [{"type": "Action.OpenUrl", "title": "Ver Transferegov",
+              "url": PAINEL + "transferegov.html#novidade=novos&ano=todos&situacao=todas"}]
+    cab = [texto("Transferegov — propostas de convênio (filantrópicas, estados e municípios)",
+                 weight="Bolder", size="Medium", spacing="ExtraLarge", separator=True)]
+    if (ult.get("mensagem") or "") == "carga inicial":
+        n = ult.get("itens_portfolio") or 0
+        return cab + [texto(f"Primeira carga concluída: {n} itens do portfólio em {ult.get('propostas') or 0} "
+                            "propostas. As novidades do Transferegov passam a aparecer aqui a partir da próxima coleta.")], acoes
+    dia = sb.get("tg_itens", {"select": "visto_em", "order": "visto_em.desc.nullslast", "limit": 1})
+    d = dia[0]["visto_em"] if dia else None
+    if not d:
+        return [], []
+    novos = sb.get("tg_itens", {"select": CAMPOS_TG, "primeira_vez": f"eq.{d}", "ativo": "is.true"})
+    mudou = sb.get("tg_itens", {"select": CAMPOS_TG, "alterado_em": f"eq.{d}",
+                                "primeira_vez": f"neq.{d}", "ativo": "is.true"})
+    sit = [r for r in mudou if r.get("situacao_anterior") and r.get("situacao_anterior") != r.get("situacao")]
+    outros = [r for r in mudou if r not in sit]
+    soma = lambda rows: sum(float(r.get("valor_total") or 0) for r in rows)
+    qtd = lambda rows: f"{len(rows)} {'item' if len(rows) == 1 else 'itens'}"
+    print(f"Transferegov {d}: {len(novos)} novos, {len(sit)} mudaram de situação, {len(outros)} outros alterados.")
+    corpo = cab + [{"type": "FactSet", "facts": [
+        {"title": "Novos", "value": f"{qtd(novos)} · {brl(soma(novos))}"},
+        {"title": "Mudaram de situação", "value": f"{qtd(sit)} · {brl(soma(sit))}"},
+        {"title": "Outros alterados", "value": f"{qtd(outros)} · {brl(soma(outros))}"},
+    ]}]
+    if ult.get("status") == "parcial":
+        corpo.append(texto(f"⚠️ Coleta parcial: {ult.get('mensagem') or ''}.", color="Warning"))
+    if not (novos or sit or outros):
+        corpo.append(texto("Nenhuma mudança nas propostas do portfólio desde a coleta anterior."))
+    corpo += secao_tg_lista("🆕 Novos itens em propostas", novos)
+    corpo += secao_tg_lista("🔄 Mudaram de situação", sit, mudanca=True)
+    corpo += secao_tg_lista("✏️ Outros alterados", outros)
+    return corpo, acoes
+
+
 def cartao(corpo: list[dict], acoes: list[dict]) -> dict:
     return {
         "type": "message",
@@ -148,7 +234,8 @@ def cartao(corpo: list[dict], acoes: list[dict]) -> dict:
     }
 
 
-def montar_alerta(ult: str, novos: list, alterados: list, sairam: list, coleta: dict | None) -> dict:
+def montar_alerta(ult: str, novos: list, alterados: list, sairam: list, coleta: dict | None,
+                  tg: tuple[list[dict], list[dict]] = ([], [])) -> dict:
     urg = [r for r in novos if float(r.get("valor_total") or 0) >= URGENTE]
     soma = lambda rows: sum(float(r.get("valor_total") or 0) for r in rows)
     qtd = lambda rows: f"{len(rows)} {'item' if len(rows) == 1 else 'itens'}"
@@ -171,9 +258,11 @@ def montar_alerta(ult: str, novos: list, alterados: list, sairam: list, coleta: 
     corpo += secao("🆕 Novos", [r for r in novos if r not in urg])
     corpo += secao("✏️ Alterados", alterados)
     corpo += secao("➖ Saíram do plano", sairam)
+    corpo += tg[0]
     acoes = [
         {"type": "Action.OpenUrl", "title": "Ver novos no painel", "url": PAINEL + "#novidade=novos&ano="},
         {"type": "Action.OpenUrl", "title": "Ver alterados", "url": PAINEL + "#novidade=alterados&ano="},
+        *tg[1],
         {"type": "Action.OpenUrl", "title": "Abrir painel", "url": PAINEL},
     ]
     return cartao(corpo, acoes)
@@ -251,8 +340,8 @@ def cartao_para_html(payload: dict) -> tuple[str, str]:
         f'border-collapse:collapse;border-top:5px solid {COR_MARCA};font-family:Calibri,Segoe UI,Arial,sans-serif;">'
         f'<tr><td style="padding:22px 26px;">{corpo}<div style="margin-top:22px;">{botoes}</div>'
         f'<p style="margin:18px 0 0;font-size:11px;color:{COR_SUAVE};border-top:1px solid #E3D7BC;padding-top:10px;">'
-        'Mensagem automática do Painel PCA — VMI Médica. Fonte: PNCP (dados públicos). '
-        'Valores são estimativas dos órgãos.</p>'
+        'Mensagem automática do Painel PCA — VMI Médica. Fontes: PNCP e Transferegov (dados públicos). '
+        'Valores são estimativas dos órgãos e entidades.</p>'
         '</td></tr></table></td></tr></table></body></html>')
     return assunto, html
 
@@ -280,7 +369,8 @@ def main() -> int:
         run_url = (f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/"
                    f"{os.environ.get('GITHUB_REPOSITORY')}/actions/runs/{os.environ['GITHUB_RUN_ID']}")
 
-    ultima = (sb.get("coletas", {"select": "*", "order": "iniciada_em.desc", "limit": 1}) or [None])[0]
+    ultima = (sb.get("coletas", {"select": "*", "fonte": "eq.pca", "order": "iniciada_em.desc", "limit": 1})
+              or [None])[0]
     resultado = os.environ.get("COLETA_RESULTADO", "")
     recente = False
     if ultima and ultima.get("iniciada_em"):
@@ -308,7 +398,7 @@ def main() -> int:
                                      "primeira_vez": f"neq.{ult}", "ativo": "is.true"})
     sairam = sb.get("pca_itens", {"select": CAMPOS, "saiu_em": f"eq.{ult}", "ativo": "is.false"})
     print(f"Coleta {ult}: {len(novos)} novos, {len(alterados)} alterados, {len(sairam)} saíram.")
-    enviar(montar_alerta(ult, novos, alterados, sairam, ultima))
+    enviar(montar_alerta(ult, novos, alterados, sairam, ultima, montar_tg(sb)))
     return 0
 
 

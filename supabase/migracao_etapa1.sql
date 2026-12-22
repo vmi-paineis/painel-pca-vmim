@@ -76,6 +76,13 @@ grant select on public.coletas to authenticated;
 -- A escrita (pca_itens e coletas) é feita só pela coleta automática, com a chave
 -- secreta (service_role), que ignora o RLS. Usuários do painel continuam só lendo.
 
+-- Permissões das tabelas (projetos novos do Supabase não liberam acesso automático)
+grant usage on schema public to service_role, authenticated;
+grant select, insert, update on public.pca_itens to service_role;
+grant select, insert, update on public.coletas   to service_role;
+grant usage, select on all sequences in schema public to service_role;
+grant select on public.pca_itens, public.coletas to authenticated;
+
 -- Conferência:
 -- select count(*) filter (where ativo) as ativos, min(primeira_vez), max(visto_em) from pca_itens;
 -- select * from coletas order by iniciada_em desc limit 5;

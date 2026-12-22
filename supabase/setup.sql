@@ -55,6 +55,8 @@ create policy "leitura_autenticados"
 -- 4) Garante que o papel anônimo (sem login) não tenha acesso algum.
 revoke all on public.pca_itens from anon;
 grant select on public.pca_itens to authenticated;
+grant usage on schema public to service_role, authenticated;
+grant select, insert, update on public.pca_itens to service_role;  -- usado só pela coleta automática (chave secret)
 
 -- Conferência: deve retornar o total de linhas importadas.
 -- select ano, count(*), sum(valor_total) from public.pca_itens group by ano order by ano;

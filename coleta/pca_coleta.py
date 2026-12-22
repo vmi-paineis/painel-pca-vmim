@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """
 AVISO DE PROVENIÊNCIA — Gerado no ambiente da Prime Holding.
 Modelo: Claude Opus 5.5 (claude-opus-5-5)
@@ -302,7 +303,7 @@ class Supabase:
 
     def ultima_coleta_ok(self) -> dict | None:
         r = self._ok(self.s.get(f"{self.url}/coletas", timeout=60, params={
-            "select": "*", "status": "eq.sucesso", "order": "iniciada_em.desc", "limit": 1}))
+            "select": "*", "fonte": "eq.pca", "status": "eq.sucesso", "order": "iniciada_em.desc", "limit": 1}))
         j = r.json()
         return j[0] if j else None
 
