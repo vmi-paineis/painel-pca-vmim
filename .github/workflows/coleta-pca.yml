@@ -2,11 +2,12 @@
 # Modelo: Claude Opus 5.5 (claude-opus-5-5)
 # Solicitante: não informado
 #
-# Coleta semanal dos PCAs do PNCP, atualização do Supabase e alerta no Teams.
+# Coleta semanal: Transferegov (propostas de convênio) e PCAs do PNCP,
+# atualização do Supabase e alerta no Teams/e-mail.
 # Segredos (Settings > Secrets and variables > Actions > Secrets):
 #   SUPABASE_URL, SUPABASE_SERVICE_KEY, TEAMS_WEBHOOK_URL
 
-name: Coleta PCA (PNCP -> Supabase)
+name: Coleta semanal (Transferegov + PCA/PNCP -> Supabase)
 
 on:
   schedule:
@@ -22,6 +23,11 @@ on:
         description: "Só testar a coleta (não grava no Supabase e não envia alerta)"
         type: boolean
         default: false
+      fontes:
+        description: "Quais coletas rodar"
+        type: choice
+        options: [todas, transferegov, pca]
+        default: todas
       apenas_alerta:
         description: "Só enviar o alerta do Teams com os dados da última coleta (não coleta)"
         type: boolean
@@ -48,9 +54,21 @@ jobs:
       - name: Instalar dependências
         run: pip install -r coleta/requirements.txt
 
+      - name: Coletar Transferegov e atualizar Supabase
+        id: transferegov
+        if: github.event.inputs.apenas_alerta != 'true' && github.event.inputs.fontes != 'pca'
+        continue-on-error: true   # falha no Transferegov não impede a coleta do PCA
+        timeout-minutes: 60
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          TG_DRY_RUN: ${{ github.event.inputs.dry_run == 'true' && '1' || '0' }}
+          TG_PASTA: ${{ runner.temp }}/transferegov
+        run: python coleta/transferegov_coleta.py
+
       - name: Coletar PNCP e atualizar Supabase
         id: coleta
-        if: github.event.inputs.apenas_alerta != 'true'
+        if: github.event.inputs.apenas_alerta != 'true' && github.event.inputs.fontes != 'transferegov'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
@@ -60,7 +78,8 @@ jobs:
         run: python coleta/pca_coleta.py
 
       - name: Enviar alerta no Teams
-        if: always() && github.event.inputs.dry_run != 'true'
+        # não envia em teste (dry_run) nem quando só o Transferegov foi coletado
+        if: always() && github.event.inputs.dry_run != 'true' && (github.event.inputs.fontes != 'transferegov' || github.event.inputs.apenas_alerta == 'true')
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
