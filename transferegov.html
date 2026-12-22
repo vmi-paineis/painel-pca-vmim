@@ -136,6 +136,11 @@ td.peq { font-size: 12px; color: var(--secundaria); }
 .tag.e8 { background: #FFFFFF; border-color: var(--primaria); border-style: dashed; color: var(--acento); }
 .tag.e9 { background: #F8ECEB; border-color: #E2B9B5; color: var(--erro); }
 .det.ok { color: var(--titulo); }
+.forn-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.forn-res { font-size: 14px; color: var(--secundaria); }
+.forn-res b { color: var(--titulo); }
+.chip-filtro { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 999px; background: var(--fundo-suave); border: 1px solid var(--primaria); color: var(--acento); font-size: 13px; font-weight: 700; }
+.chip-filtro button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0; }
 .det { font-size: 12px; color: var(--secundaria); margin-top: 3px; line-height: 1.35; }
 .det.urg { color: var(--erro); font-weight: 700; }
 @media (max-width: 760px) { .topo { flex-wrap: wrap; } .topo .esq { flex-wrap: wrap; gap: 10px; } }
@@ -272,6 +277,16 @@ td.peq { font-size: 12px; color: var(--secundaria); }
       </section>
     </div>
 
+    <section class="card" id="card-fornecedores">
+      <div class="forn-topo">
+        <h2>Quem está vendendo nossos equipamentos</h2>
+        <span id="forn-chip"></span>
+      </div>
+      <p class="hint">Compras com vencedor registrado no Transferegov, para os mesmos tipos de equipamento do nosso portfólio. Segue os filtros de produto, estado, tipo de entidade, ano e busca (o filtro de etapa não se aplica: aqui só entram itens já comprados). Clique numa empresa para ver na lista o que ela vendeu.</p>
+      <p class="forn-res" id="forn-res"></p>
+      <div class="chart" id="g-fornecedores"></div>
+    </section>
+
     <section class="card">
       <h2>Lista de oportunidades</h2>
       <p class="hint"><span id="tab-info">—</span> Ordenada do maior para o menor valor.</p>
@@ -372,7 +387,7 @@ td.peq { font-size: 12px; color: var(--secundaria); }
   const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 
   // ---------- Estado ----------
-  const DEF = { novidade: '', ano: 'todos', etapa: '', produto: '', tipo: '', uf: '', busca: '' };
+  const DEF = { novidade: '', ano: 'todos', etapa: '', produto: '', tipo: '', uf: '', busca: '', fornecedor: '' };
   let P = { ...DEF };
   let DADOS = [];
   let limite = 100;
@@ -457,6 +472,19 @@ td.peq { font-size: 12px; color: var(--secundaria); }
     alterados: (r) => r.ativo !== false && r.alterado_em === ULT && r.primeira_vez !== ULT && !mudouEtapa(r),
     sairam: (r) => r.ativo === false && r.saiu_em === ULT
   };
+  // Agrupa variações de nome da mesma empresa (ex.: Siemens Healthcare Diagnósticos e Siemens Healthineers)
+  const MARCAS = [[/\bVMI\b/, 'VMI'], [/SIEMENS/, 'Siemens'], [/\bGE\b|GE HEALTH|GENERAL ELECTRIC/, 'GE Healthcare'], [/PHILIPS/, 'Philips'],
+    [/CANON|TOSHIBA/, 'Canon'], [/VARIAN/, 'Varian'], [/ELEKTA/, 'Elekta'], [/SHIMADZU/, 'Shimadzu'], [/FUJI/, 'Fujifilm'],
+    [/CARESTREAM/, 'Carestream'], [/AGFA/, 'Agfa'], [/KONICA/, 'Konica Minolta'], [/SAMSUNG/, 'Samsung'], [/MINDRAY/, 'Mindray'],
+    [/HOLOGIC/, 'Hologic'], [/UNITED IMAGING|\bUIH\b/, 'United Imaging'], [/ZIEHM/, 'Ziehm'], [/NEUSOFT/, 'Neusoft']];
+  const marca = (n) => {
+    if (!n) return '';
+    const u = norm(n).toUpperCase();
+    const m = MARCAS.find(([rx]) => rx.test(u));
+    if (m) return m[1];
+    const limpo = String(n).replace(/\b(LTDA|EIRELI|S\/?A|ME|EPP|COMERCIO|COMERCIAL|IMPORTACAO|EXPORTACAO|DO BRASIL|E SERVICOS|DE PRODUTOS|HOSPITALARES|MEDICOS|EQUIPAMENTOS)\b\.?/gi, ' ').replace(/[-.,]+$/g, '').replace(/\s+/g, ' ').trim();
+    return titulo(limpo.split(' ').slice(0, 3).join(' ')) || titulo(n);
+  };
   function aplica(rows, pular) {
     const busca = norm(P.busca).trim();
     return rows.filter((r) =>
@@ -466,7 +494,8 @@ td.peq { font-size: 12px; color: var(--secundaria); }
       (pular === 'produto' || !P.produto || r.produto === P.produto) &&
       (!P.tipo || r.tipo_entidade === P.tipo) &&
       (pular === 'uf' || !P.uf || r.uf === P.uf) &&
-      (!busca || norm([r.proponente, r.municipio, r.descricao, r.nr_proposta, r.cnpj].join(' ')).includes(busca)));
+      (pular === 'fornecedor' || !P.fornecedor || marca(r.item_fornecedor) === P.fornecedor) &&
+      (!busca || norm([r.proponente, r.municipio, r.descricao, r.nr_proposta, r.cnpj, r.item_fornecedor].join(' ')).includes(busca)));
   }
   function setP(novo) { Object.assign(P, novo); limite = 100; gravarHash(); sincronizarControles(); desenhar(); }
   function sincronizarControles() {
@@ -565,7 +594,7 @@ td.peq { font-size: 12px; color: var(--secundaria); }
       add(propostas === 1 ? ' proposta. ' : ' propostas. '); add(brl(abertoV), true); add(' estão com convênio assinado e compra ainda aberta. O produto com maior valor é ');
       add(porProd[0][0], true); add('.');
     }
-    desenharProduto(); desenharMapa(); desenharEtapa(); desenharEntidades(filtrado); desenharTabela(filtrado);
+    desenharProduto(); desenharMapa(); desenharEtapa(); desenharEntidades(filtrado); desenharFornecedores(); desenharTabela(filtrado);
   }
 
   function desenharProduto() {
@@ -655,6 +684,59 @@ td.peq { font-size: 12px; color: var(--secundaria); }
     g.append('text').attr('class', 'lbl').attr('dy', '0.9em').text((r) => { const t = `${r.nome} · ${r.uf || '—'}`; const mx = Math.floor(W / 6.5); return t.length > mx ? t.slice(0, mx - 1) + '…' : t; });
     g.append('rect').attr('y', 16).attr('height', bh - 4).attr('rx', 2).attr('width', (r) => Math.max(1, x(r.valor))).attr('fill', COR1);
     g.append('text').attr('x', (r) => x(r.valor) + 6).attr('y', 16 + (bh - 4) / 2).attr('dy', '0.35em').text((r) => brl(r.valor));
+  }
+
+  function desenharFornecedores() {
+    const el = $('#g-fornecedores');
+    const chip = $('#forn-chip'); chip.replaceChildren();
+    if (P.fornecedor) {
+      const c = document.createElement('span'); c.className = 'chip-filtro'; c.append('Empresa: ' + P.fornecedor + ' ');
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Tirar o filtro de empresa');
+      x.addEventListener('click', () => setP({ fornecedor: '', etapa: DEF.etapa })); c.appendChild(x); chip.appendChild(c);
+    }
+    // ignora etapa e novidade: só itens comprados, com vencedor e preço
+    const salvoE = P.etapa, salvoN = P.novidade; P.etapa = 'todas'; P.novidade = '';
+    const base = aplica(DADOS, 'fornecedor').filter((r) => r.item_fornecedor && num(r.item_preco) > 0);
+    P.etapa = salvoE; P.novidade = salvoN;
+    if (!DADOS.some((r) => r.item_fornecedor)) {
+      el.replaceChildren(); $('#forn-res').textContent = '';
+      const p = document.createElement('p'); p.className = 'hint';
+      p.textContent = 'Ainda não há vencedores registrados. Este gráfico aparece depois da primeira coleta com a versão por item (etapa por equipamento).';
+      el.appendChild(p); return;
+    }
+    if (!base.length) { $('#forn-res').textContent = ''; return vazio(el); }
+    const grupos = d3.rollups(base, (v) => ({ valor: d3.sum(v, (r) => num(r.item_preco)), itens: v.length,
+      ent: new Set(v.map((r) => r.cnpj || r.proponente)).size,
+      prods: d3.rollups(v, (w) => w.length, (r) => r.produto).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} (${n})`).join(', ') }), (r) => marca(r.item_fornecedor))
+      .map(([nome, o]) => ({ nome, ...o })).sort((a, b) => b.valor - a.valor);
+    const total = d3.sum(grupos, (g) => g.valor);
+    const top = grupos.slice(0, 12);
+    if (grupos.length > 12) top.push({ nome: `Outras ${grupos.length - 12} empresas`, outros: true, valor: d3.sum(grupos.slice(12), (g) => g.valor), itens: d3.sum(grupos.slice(12), (g) => g.itens), ent: 0, prods: '' });
+    const vmi = grupos.find((g) => g.nome === 'VMI');
+    const res = $('#forn-res'); res.replaceChildren();
+    const b = (t) => { const x = document.createElement('b'); x.textContent = t; return x; };
+    res.append(b(brl(total)), ` em ${fmtInt.format(d3.sum(grupos, (g) => g.itens))} itens comprados, ${fmtInt.format(grupos.length)} empresas vencedoras. VMI: `,
+      b(vmi ? `${brl(vmi.valor)} (${fmtPct.format(vmi.valor / total)}), ${fmtInt.format(vmi.itens)} itens` : 'nenhuma compra com os filtros atuais'), '.');
+    el.replaceChildren();
+    const W = el.clientWidth || 600, bh = 26, gap = 12, lw = Math.min(230, W * 0.3), rw = 170;
+    const x = d3.scaleLinear().domain([0, d3.max(top, (g) => g.valor) || 1]).range([0, Math.max(40, W - lw - rw)]);
+    const svg = d3.select(el).append('svg').attr('height', top.length * (bh + gap)).attr('role', 'img').attr('aria-label', 'Valor vendido por empresa');
+    const tp = tip(el);
+    const sel = P.fornecedor;
+    const g = svg.selectAll('g.f').data(top).join('g').attr('class', (d) => 'f' + (d.outros ? '' : ' clic')).attr('transform', (d, i) => `translate(0,${i * (bh + gap)})`)
+      .style('opacity', (d) => (sel && d.nome !== sel ? 0.35 : 1))
+      .on('click', (ev, d) => { if (d.outros) return; setP(sel === d.nome ? { fornecedor: '', etapa: DEF.etapa } : { fornecedor: d.nome, etapa: 'todas', novidade: '' }); })
+      .on('mousemove', (ev, d) => tp.show(ev, `${d.nome}: ${brlFull(d.valor)} (${fmtPct.format(d.valor / total)})`,
+        d.outros ? `${fmtInt.format(d.itens)} itens` : `${fmtInt.format(d.itens)} itens · ${fmtInt.format(d.ent)} entidades · ${d.prods}`))
+      .on('mouseleave', () => tp.hide());
+    g.append('text').attr('class', 'lbl').attr('x', lw - 10).attr('y', bh / 2).attr('dy', '0.35em').attr('text-anchor', 'end')
+      .style('font-weight', (d) => (d.nome === 'VMI' ? 700 : null)).style('fill', (d) => (d.nome === 'VMI' ? 'var(--acento)' : null))
+      .text((d) => (d.nome.length > 28 ? d.nome.slice(0, 27) + '…' : d.nome));
+    g.append('rect').attr('x', lw).attr('height', bh).attr('rx', 3).attr('width', (d) => Math.max(1, x(d.valor)))
+      .attr('fill', (d) => (d.nome === 'VMI' ? COR1 : d.outros ? '#E2DDD2' : '#CFC6B4'));
+    g.append('text').attr('x', (d) => lw + x(d.valor) + 8).attr('y', bh / 2).attr('dy', '0.35em')
+      .style('font-weight', (d) => (d.nome === 'VMI' ? 700 : null))
+      .text((d) => `${brl(d.valor)} · ${fmtPct.format(d.valor / total)}`);
   }
 
   function desenharTabela(filtrado) {
